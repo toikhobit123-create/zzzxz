@@ -1,0 +1,629 @@
+package com.example.engine
+
+import com.example.model.CardCatalog
+import com.example.model.CardEffectType
+import com.example.model.CardTemplate
+import com.example.model.CardType
+import com.example.model.HandCardInstance
+import com.example.model.Keyword
+import com.example.model.SpellSpeed
+import com.example.model.UnitOnBoard
+import kotlin.random.Random
+
+internal object SpellResolver {
+
+    fun canPlayCard(state: CombatState, card: HandCardInstance): Boolean =
+        com.example.engine.canPlayCard(state, card)
+
+    fun canPlayCard(
+        state: CombatState,
+        card: CardTemplate,
+        isPlayer: Boolean,
+        effectiveCost: Int = card.cost
+    ): Boolean = com.example.engine.canPlayCard(state, card, isPlayer, effectiveCost)
+
+    fun isBurstDirectNexusDamageSpell(card: CardTemplate): Boolean =
+        com.example.engine.isBurstDirectNexusDamageSpell(card)
+
+    fun requiresPlayerTarget(card: CardTemplate): Boolean =
+        com.example.engine.requiresPlayerTarget(card)
+
+    fun requiredPlayerTargetCount(card: CardTemplate): Int =
+        com.example.engine.requiredPlayerTargetCount(card)
+
+    fun getValidSpellTargetIds(state: CombatState, card: CardTemplate): Pair<Set<String>, Set<String>> =
+        com.example.engine.getValidSpellTargetIds(state, card)
+
+    fun isAllyOnlySpell(state: CombatState, card: CardTemplate): Boolean =
+        com.example.engine.isAllyOnlySpell(state, card)
+
+    fun calculateFinalDamage(
+        baseDamage: Int,
+        card: CardTemplate? = null,
+        state: CombatState,
+        sourceIsPlayer: Boolean = true,
+        extraBonus: Int = 0
+    ): Int = com.example.engine.calculateFinalDamage(baseDamage, card, state, sourceIsPlayer, extraBonus)
+
+    fun playCardFromHand(
+        state: CombatState,
+        handCardId: String,
+        targetUnitId: String? = null,
+        rng: Random = Random.Default
+    ): CombatState {
+        val card = state.playerHand.find { it.instanceId == handCardId } ?: return state
+        if (!state.canPlayCard(card)) return state
+        val activeRng = CombatEngine.resolveRng(state, rng)
+
+        val cost = maxOf(0, state.effectivePlayCost(card))
+        val isSpellLike = card.template.type == CardType.SPELL || card.template.type == CardType.CURSE
+        val wasNightfall = state.playerCardsPlayedThisRound > 0
+        val payWithHealth = PowerResolver.shouldPayFirstCardWithHealth(state)
+
+        val maxRegularMana = maxOf(state.playerMaxMana, state.playerMana).coerceIn(1, 10)
+        var newMana = state.playerMana.coerceIn(0, maxRegularMana)
+        var newSpellMana = state.playerSpellMana.coerceIn(0, 3)
+        var nextPlayerNexusHp = state.playerNexusHp
+
+        if (payWithHealth) {
+            nextPlayerNexusHp = maxOf(0, nextPlayerNexusHp - cost)
+        } else if (isSpellLike) {
+            val spellUsed = minOf(newSpellMana, cost)
+            newSpellMana = (newSpellMana - spellUsed).coerceIn(0, 3)
+            newMana = (newMana - (cost - spellUsed)).coerceIn(0, maxRegularMana)
+        } else {
+            newMana = (newMana - cost).coerceIn(0, maxRegularMana)
+        }
+
+        val logs = state.combatLog.toMutableList()
+        if (payWithHealth && cost > 0) {
+            logs.add("Lời Nguyền Toàn Tri: Trả $cost Máu Nhà Chính thay Năng Lượng và sao chép ${card.template.name}!")
+        }
+        val itemManaRefill = card.attachedItems.sumOf { it.refillManaOnPlay }
+        if (itemManaRefill > 0) {
+            val refillCap = state.playerMaxMana.coerceIn(1, 10)
+            newMana = minOf(refillCap, newMana + itemManaRefill).coerceIn(0, refillCap)
+            logs.add("${card.template.name} hồi +$itemManaRefill Năng Lượng.")
+        }
+
+        val resolvedSpeed = state.effectiveSpellSpeed(card.template)
+        val isInCombat = state.phase == CombatPhase.COMBAT_DECLARE_ATTACK_PHASE ||
+            state.phase == CombatPhase.COMBAT_DECLARE_BLOCK_PHASE
+        val usedFastInCombat = isSpellLike &&
+            resolvedSpeed == SpellSpeed.FAST &&
+            isInCombat
+
+        var s = state.copy(
+            playerNexusHp = nextPlayerNexusHp,
+            playerMana = newMana,
+            playerSpellMana = newSpellMana,
+            playerHand = state.playerHand.filterNot { it.instanceId == handCardId },
+            playerCardsPlayedThisRound = state.playerCardsPlayedThisRound + 1,
+            playerFastSpellUsedInCombat = state.playerFastSpellUsedInCombat || usedFastInCombat,
+            combatLog = logs
+        )
+
+        val manaHealCount = card.attachedItems.count { it.onPlayHealNexusEqualToCurrentMana }
+        if (manaHealCount > 0 && s.playerMana > 0) {
+            val healAmt = s.playerMana * manaHealCount
+            val healedHp = minOf(s.playerMaxHp, s.playerNexusHp + healAmt)
+            val actualHeal = healedHp - s.playerNexusHp
+            s = s.copy(playerNexusHp = healedHp)
+            if (actualHeal > 0) {
+                logs.add("${card.template.name} (Suối Nguồn Sinh Lực): Hồi +$actualHeal Máu Nhà Chính!")
+            }
+        }
+
+        s = PowerResolver.onCreatedCardPlayed(s, card, logs)
+
+        if (card.isCreated) {
+            var augmentTriggered = false
+            s = s.copy(playerBoard = s.playerBoard.map { u ->
+                if (!u.isSilenced && u.keywords.contains(Keyword.AUGMENT)) {
+                    augmentTriggered = true
+                    u.copy(power = u.power + 1)
+                } else u
+            })
+            if (augmentTriggered) {
+                logs.add("Nâng Cấp kích hoạt (+1|+0) từ lá bài được tạo ${card.template.name}!")
+            }
+        }
+
+        if (s.championId == "champ_jinx" && s.starLevel >= 1) {
+            s = CombatResolutionEngine.dealDamageToEnemyNexus(s, 1, logs)
+            if (s.starLevel >= 3 && s.enemyBoard.isNotEmpty()) {
+                val target = s.enemyBoard.random(activeRng)
+                s = CombatResolutionEngine.damageUnit(s, target.instanceId, isEnemy = true, damage = 1, logs = logs, rng = activeRng)
+            }
+            logs.add("Sức Mạnh Sao Jinx gây 1 sát thương!")
+        }
+
+        if (card.attachedItems.any { it.onPlayDrawOne } ||
+            card.template.id == "card_zaunite_urchin" ||
+            card.template.id == "card_shadow_assassin"
+        ) {
+            s = RoundEngine.drawPlayerCard(s, activeRng)
+        }
+
+        if (s.mutators.any { it.id == "mut_glorious_assembly" } && isSpellLike) {
+            s = s.copy(playerBoard = s.playerBoard.map { it.copy(power = it.power + 1) })
+        }
+
+        var nextPriority = PriorityHolder.PLAYER
+        var nextPhase = s.phase
+        var nextLastCaster = s.lastStackCaster
+
+        when (card.template.type) {
+            CardType.UNIT, CardType.CHAMPION, CardType.LANDMARK -> {
+                if (card.template.requiresAllySacrificeOnPlay) {
+                    val sacrificeTarget = targetUnitId?.let { id ->
+                        s.playerBoard.find { it.instanceId == id && it.template.type != CardType.LANDMARK }
+                    } ?: s.playerBoard
+                        .filter { it.template.type != CardType.LANDMARK }
+                        .minByOrNull { it.power + it.health }
+                    if (sacrificeTarget != null) {
+                        s = CombatResolutionEngine.removeUnit(s, sacrificeTarget.instanceId, isEnemy = false, logs = logs, rng = activeRng)
+                        logs.add("Hy sinh ${sacrificeTarget.template.name} để triệu hồi ${card.template.name}!")
+                    }
+                }
+                val (summonedState, playedUnitId) = summonPlayerUnit(s, card, logs, targetUnitId = targetUnitId, rng = activeRng)
+                s = summonedState
+
+                s = PowerResolver.onAfterUnitSummonedFromHand(s, card, playedUnitId, wasNightfall, logs)
+
+                if (s.equippedRelics.any { it.id == "R0122" } && card.template.type != CardType.LANDMARK) {
+                    val lastUnit = s.playerBoard.lastOrNull()
+                    if (lastUnit != null && lastUnit.health >= 2) {
+                        s = s.copy(playerBoard = s.playerBoard.map { u ->
+                            if (u.instanceId == lastUnit.instanceId) {
+                                u.copy(
+                                    keywords = u.keywords + Keyword.OVERWHELM + Keyword.IMPACT,
+                                    impactStacks = u.impactStacks + 1
+                                )
+                            } else u
+                        })
+                        s = CombatResolutionEngine.damageUnit(
+                            s,
+                            lastUnit.instanceId,
+                            isEnemy = false,
+                            damage = 1,
+                            isSpell = false,
+                            fromAllyEffect = true,
+                            logs = logs,
+                            rng = activeRng
+                        )
+                    }
+                }
+                if (card.template.isChampion) {
+                    if (s.equippedRelics.any { it.refillSpellManaOnPlay }) {
+                        s = s.copy(playerSpellMana = 3)
+                        logs.add("Hồi đầy Năng Lượng Phép!")
+                    }
+                    if (s.equippedRelics.any { it.id == "R0126" } && card.template.cost >= 6) {
+                        s = CombatResolutionEngine.dealDamageToEnemyNexus(s, 2, logs)
+                        s.enemyBoard.toList().forEach { e ->
+                            s = CombatResolutionEngine.damageUnit(s, e.instanceId, isEnemy = true, damage = 2, isSpell = false, logs = logs, rng = activeRng)
+                        }
+                        logs.add("Great Talons gây 2 sát thương lên toàn bộ địch!")
+                    }
+                    if (s.equippedRelics.any { it.id == "R0143" }) {
+                        if (card.template.id == "card_anivia") {
+                            s.enemyBoard.toList().forEach { e ->
+                                s = CombatResolutionEngine.frostbiteUnit(s, e.instanceId, isEnemy = true, isSpell = false, fromAllyEffect = false, logs = logs)
+                            }
+                            logs.add("Frost Breath Đóng Băng TẤT CẢ kẻ địch!")
+                        } else {
+                            s.enemyBoard.maxByOrNull { it.effectivePower }?.let { strong ->
+                                s = CombatResolutionEngine.frostbiteUnit(s, strong.instanceId, isEnemy = true, isSpell = false, fromAllyEffect = false, logs = logs)
+                                logs.add("Frost Breath Đóng Băng ${strong.template.name}!")
+                            }
+                        }
+                    }
+                    if (s.equippedRelics.any { it.id == "R0090" }) {
+                        val justSummonedId = s.playerBoard.lastOrNull { it.template.id == card.template.id }?.instanceId
+                        s.enemyBoard.toList().forEach { e ->
+                            s = CombatResolutionEngine.damageUnit(s, e.instanceId, isEnemy = true, damage = 3, isSpell = false, logs = logs, rng = activeRng)
+                        }
+                        s.playerBoard.toList().forEach { a ->
+                            if (a.instanceId != justSummonedId) {
+                                s = CombatResolutionEngine.damageUnit(s, a.instanceId, isEnemy = false, damage = 3, isSpell = false, fromAllyEffect = true, logs = logs, rng = activeRng)
+                            }
+                        }
+                        logs.add("Wicked Harvest gây 3 sát thương lên mọi đơn vị khác!")
+                    }
+                    if (s.equippedRelics.any { it.id == "R0060" }) {
+                        val justSummonedId = s.playerBoard.lastOrNull { it.template.id == card.template.id }?.instanceId
+                        s.playerBoard.toList().forEach { a ->
+                            if (a.instanceId != justSummonedId) {
+                                s = CombatResolutionEngine.damageUnit(s, a.instanceId, isEnemy = false, damage = 3, isSpell = false, fromAllyEffect = true, logs = logs, rng = activeRng)
+                            }
+                        }
+                    }
+                    if (s.equippedRelics.any { it.id == "R0095" }) {
+                        s = s.copy(enemyBoard = s.enemyBoard.map { e ->
+                            e.copy(gloomStacks = e.gloomStacks + 1, power = maxOf(0, e.power - 1), health = e.health - 1, maxHealth = maxOf(1, e.maxHealth - 1))
+                        }.filter { it.health > 0 })
+                        logs.add("Utmost Despair yểm U Ám lên quân địch!")
+                    }
+                    if (s.equippedRelics.any { it.id == "R0038" }) {
+                        val champOnBoard = s.playerBoard.lastOrNull { it.template.id == card.template.id }
+                        if (champOnBoard != null && champOnBoard.strikePower > 0) {
+                            s = CombatResolutionEngine.dealDamageToEnemyNexus(s, champOnBoard.strikePower, logs)
+                            s = CombatResolutionEngine.onUnitStrike(s, champOnBoard.instanceId, isPlayerStriker = true, hitNexus = true, logs = logs)
+                            logs.add("The Curator's Gatebreaker: ${champOnBoard.template.name} đánh Nhà Chính địch gây ${champOnBoard.strikePower} sát thương!")
+                        }
+                    }
+                }
+                if (card.template.effectType == CardEffectType.FROSTBITE_TARGET) {
+                    val chosen = targetUnitId?.let { id -> s.enemyBoard.find { it.instanceId == id } }
+                        ?: s.enemyBoard.maxByOrNull { it.effectivePower }
+                    if (chosen != null) {
+                        s = CombatResolutionEngine.frostbiteUnit(s, chosen.instanceId, isEnemy = true, isSpell = false, fromAllyEffect = false, logs = logs)
+                    }
+                }
+                if (card.template.id == "card_brightsteel_protector") {
+                    val top = targetUnitId?.let { id -> s.playerBoard.find { it.instanceId == id } }
+                        ?: s.playerBoard.maxByOrNull { it.effectivePower }
+                    top?.let { ally ->
+                        s = triggerFatedOnTarget(s, ally.instanceId, sourceIsPlayer = true, logs = logs)
+                        s = s.copy(playerBoard = s.playerBoard.map {
+                            if (it.instanceId == ally.instanceId) it.copy(hasBarrier = true) else it
+                        })
+                        s = RoundEngine.refreshEvolveAndSeenKeywords(s, logs)
+                    }
+                }
+                when (card.template.id) {
+                    "card_crusty_codger" -> if (playedUnitId != null) {
+                        logs.add("Bọ Cạp Quyền Anh (Xuất Trận): Tự gây 2 sát thương lên bản thân!")
+                        s = CombatResolutionEngine.damageUnit(
+                            s, playedUnitId, isEnemy = false, damage = 2,
+                            isSpell = false, fromAllyEffect = true, logs = logs, rng = activeRng
+                        )
+                    }
+                    "card_boxtopus" -> if (playedUnitId != null) {
+                        logs.add("Bạch Tuộc Đấm Bốc (Xuất Trận): Tự gây 3 sát thương lên bản thân!")
+                        s = CombatResolutionEngine.damageUnit(
+                            s, playedUnitId, isEnemy = false, damage = 3,
+                            isSpell = false, fromAllyEffect = true, logs = logs, rng = activeRng
+                        )
+                    }
+                    "card_razorscale_hunter" -> {
+                        val enemyTarget = targetUnitId?.let { id ->
+                            s.enemyBoard.find { it.instanceId == id && it.template.type != CardType.LANDMARK }
+                        } ?: s.enemyBoard.filter { it.template.type != CardType.LANDMARK }.maxByOrNull { it.effectivePower }
+                        if (enemyTarget != null) {
+                            s = s.copy(enemyBoard = s.enemyBoard.map { e ->
+                                if (e.instanceId == enemyTarget.instanceId) e.copy(keywords = e.keywords + Keyword.AGITATED) else e
+                            })
+                            logs.add("Thợ Săn Vảy Sắt ban Kích Động cho ${enemyTarget.template.name}!")
+                        }
+                    }
+                    "card_citrus_courier" -> if (s.playerPlunderActive) {
+                        s.playerBoard.filter { it.template.type != CardType.LANDMARK }.map { it.instanceId }.forEach { allyId ->
+                            s = healAllyUnit(s, allyId, 3, logs)
+                        }
+                        val beforeHp = s.playerNexusHp
+                        val nextHp = minOf(s.playerMaxHp, beforeHp + 3)
+                        s = s.copy(playerNexusHp = nextHp)
+                        logs.add("Người Giao Cam (Cướp Bóc): Hồi 3 Máu cho đồng minh & Nhà Chính, sau đó Tập Hợp!")
+                        s = RoundEngine.grantPlayerAttackToken(s, logs, card.template.name)
+                    }
+                }
+                val (postPowerState, triggeredTimelineTransform) = PowerResolver.onPostUnitPlayPowerEffects(
+                    state = s,
+                    card = card,
+                    playedUnitId = playedUnitId,
+                    payWithHealth = payWithHealth,
+                    logs = logs,
+                    rng = activeRng
+                )
+                s = postPowerState
+                nextPriority = if (triggeredTimelineTransform) {
+                    PriorityHolder.PLAYER
+                } else {
+                    PriorityHolder.ENEMY
+                }
+            }
+            CardType.EQUIPMENT -> {
+                val host = targetUnitId?.let { id -> s.playerBoard.find { it.instanceId == id } }
+                    ?: s.playerBoard.maxByOrNull { it.effectivePower }
+                if (host != null) {
+                    val (_, previousGear) = detachEquipmentFromUnit(host)
+                    if (previousGear != null) {
+                        s = returnEquipmentToHand(s, previousGear, toPlayer = true, logs = logs)
+                    }
+                    s = triggerFatedOnTarget(s, host.instanceId, sourceIsPlayer = true, logs = logs)
+                    val extraGearBuff = PowerResolver.computeEquipmentP0914Bonus(
+                        state = s,
+                        host = host,
+                        hadPreviousGear = previousGear != null
+                    )
+                    s = s.copy(playerBoard = s.playerBoard.map { unit ->
+                        if (unit.instanceId == host.instanceId) {
+                            val (baseUnit, _) = detachEquipmentFromUnit(unit)
+                            baseUnit.copy(
+                                power = baseUnit.power + card.template.basePower + extraGearBuff,
+                                health = baseUnit.health + card.template.baseHealth + extraGearBuff,
+                                maxHealth = baseUnit.maxHealth + card.template.baseHealth + extraGearBuff,
+                                keywords = baseUnit.keywords + card.template.keywords,
+                                hasBarrier = baseUnit.hasBarrier || card.template.keywords.contains(Keyword.BARRIER),
+                                hasSpellShield = baseUnit.hasSpellShield || card.template.keywords.contains(Keyword.SPELLSHIELD),
+                                hasDeathless = baseUnit.hasDeathless || card.template.keywords.contains(Keyword.DEATHLESS),
+                                equippedGear = card.template,
+                                equippedGearName = card.template.name
+                            )
+                        } else unit
+                    })
+                    s = RoundEngine.refreshEvolveAndSeenKeywords(s, logs)
+                    logs.add("Trang bị ${card.template.name} cho ${host.template.name}!")
+                    s = PowerResolver.onEquipmentPlayed(s, card, host.instanceId, logs)
+                }
+                nextPriority = PriorityHolder.ENEMY
+            }
+            CardType.SPELL, CardType.CURSE -> {
+                if (card.template.effectType == CardEffectType.PURGE_SHACKLES_CURSE) {
+                    val shackledTargetId = card.linkedShackledUnitId
+                        ?: s.playerBoard.firstOrNull { it.isShackled }?.instanceId
+                    if (shackledTargetId != null) {
+                        s = s.copy(playerBoard = s.playerBoard.map {
+                            if (it.instanceId == shackledTargetId) it.copy(isShackled = false, keywords = it.keywords - Keyword.SHACKLED) else it
+                        })
+                    }
+                }
+                s = s.copy(
+                    playerSpellsManaSpent = s.playerSpellsManaSpent + cost,
+                    playerSpellsPlayedThisRound = s.playerSpellsPlayedThisRound + 1
+                )
+
+                s = PowerResolver.onSpellPlayed(s, card, cost, logs)
+
+                if (card.template.keywords.contains(Keyword.ELEMENTAL)) {
+                    s = ChampionLevelUpEngine.onPlayerSkillOrElementalPlayed(s, logs, card.template.name)
+                }
+
+                if (s.championId == "champ_lux" && s.starLevel >= 1) {
+                    s.playerBoard.maxByOrNull { it.effectivePower }?.let { top ->
+                        s = s.copy(playerBoard = s.playerBoard.map {
+                            if (it.instanceId == top.instanceId) {
+                                it.copy(power = it.power + 1, health = it.health + 1, maxHealth = it.maxHealth + 1)
+                            } else it
+                        })
+                    }
+                }
+                if (s.championId == "champ_lux" && s.starLevel >= 3 && s.playerSpellsManaSpent >= 6) {
+                    s = s.copy(playerSpellsManaSpent = s.playerSpellsManaSpent - 6)
+                    s = RoundEngine.grantPlayerAttackToken(s, logs, "Lux 3★")
+                    if (s.playerHand.size < 10) {
+                        s = s.copy(playerHand = s.playerHand + RoundEngine.createHandInstance(CardCatalog.getCard("card_final_spark"), true))
+                    }
+                    logs.add("Lux 3★ kích hoạt: Tập Hợp & tạo Cầu Vồng Tối Thượng!")
+                }
+
+                val shareTargetId = PowerResolver.resolveSingleTargetSpellShareId(s, card, targetUnitId)
+                val spellCastCount = if (payWithHealth) 2 else 1
+
+                if (resolvedSpeed == SpellSpeed.BURST || resolvedSpeed == SpellSpeed.FOCUS) {
+                    repeat(spellCastCount) {
+                        s = resolveSingleSpellEffect(
+                            state = s,
+                            card = card.template,
+                            sourceIsPlayer = true,
+                            bonusDmg = 0,
+                            logs = logs,
+                            targetUnitId = targetUnitId,
+                            rng = activeRng
+                        )
+                        if (shareTargetId != null) {
+                            s = resolveSingleSpellEffect(
+                                state = s,
+                                card = card.template,
+                                sourceIsPlayer = true,
+                                bonusDmg = 0,
+                                logs = logs,
+                                targetUnitId = shareTargetId,
+                                rng = activeRng
+                            )
+                        }
+                    }
+                    if (s.phase == CombatPhase.COMBAT_DECLARE_BLOCK_PHASE && nextPhase != CombatPhase.COMBAT_DECLARE_BLOCK_PHASE) {
+                        nextPhase = s.phase
+                        nextPriority = s.priorityHolder
+                    } else {
+                        nextPriority = PriorityHolder.PLAYER
+                    }
+                } else {
+                    val fatedTargetId = when (card.template.effectType) {
+                        CardEffectType.SINGLE_COMBAT_STRIKE,
+                        CardEffectType.BAYOU_BRUNCH_CAPTURE -> targetUnitId?.split("|")?.firstOrNull()
+                        else -> targetUnitId
+                    }
+                    if (fatedTargetId != null) {
+                        s = triggerFatedOnTarget(s, fatedTargetId, sourceIsPlayer = true, logs = logs)
+                    }
+                    val stackCard = if (resolvedSpeed != card.template.spellSpeed) {
+                        card.template.copy(spellSpeed = resolvedSpeed)
+                    } else {
+                        card.template
+                    }
+                    val entries = mutableListOf<SpellStackEntry>()
+                    repeat(spellCastCount) {
+                        entries.add(
+                            SpellStackEntry(
+                                id = "st_${CombatEngine.generateId()}",
+                                sourceIsPlayer = true,
+                                card = stackCard,
+                                targetUnitId = targetUnitId,
+                                damageBonus = 0
+                            )
+                        )
+                        if (shareTargetId != null) {
+                            entries.add(
+                                SpellStackEntry(
+                                    id = "st_${CombatEngine.generateId()}",
+                                    sourceIsPlayer = true,
+                                    card = stackCard,
+                                    targetUnitId = shareTargetId,
+                                    damageBonus = 0
+                                )
+                            )
+                        }
+                    }
+                    s = s.copy(spellStack = s.spellStack + entries)
+                    nextLastCaster = PriorityHolder.PLAYER
+                    if (nextPhase == CombatPhase.MAIN_ACTION_PHASE) {
+                        nextPhase = CombatPhase.SPELL_STACK_PHASE
+                    }
+                    nextPriority = PriorityHolder.ENEMY
+                    logs.add("Đặt ${card.template.name} (${resolvedSpeed.displayName}) lên hàng chờ phép.")
+                }
+            }
+        }
+
+        val castDuringBlock = isSpellLike && s.phase == CombatPhase.COMBAT_DECLARE_BLOCK_PHASE
+        s = ChampionLevelUpEngine.checkChampionLevelUps(s, logs)
+        s = RoundEngine.syncChampionSpellsInHand(s)
+        s = s.copy(
+            phase = nextPhase,
+            priorityHolder = nextPriority,
+            consecutivePasses = 0,
+            lastStackCaster = nextLastCaster,
+            playerCastSpellInBlock = s.playerCastSpellInBlock || castDuringBlock,
+            combatLog = logs.takeLast(16)
+        )
+        return CombatResolutionEngine.checkGameOver(CombatEngine.advanceRngStep(s, rng))
+    }
+
+    fun summonPlayerUnit(
+        state: CombatState,
+        card: HandCardInstance,
+        logs: MutableList<String>,
+        forceEphemeral: Boolean = false,
+        targetUnitId: String? = null,
+        suppressSkill: Boolean = false,
+        rng: Random = Random.Default
+    ): Pair<CombatState, String?> =
+        com.example.engine.summonPlayerUnit(state, card, logs, forceEphemeral, targetUnitId, suppressSkill, rng)
+
+    fun summonEnemyUnitFromPool(
+        state: CombatState,
+        chosen: CardTemplate,
+        spendMana: Int,
+        logs: MutableList<String>,
+        forceEphemeral: Boolean = false,
+        sacrificeTargetId: String? = null,
+        suppressSkill: Boolean = false,
+        removeFromHand: Boolean = false,
+        rng: Random = Random.Default
+    ): CombatState =
+        com.example.engine.summonEnemyUnitFromPool(state, chosen, spendMana, logs, forceEphemeral, sacrificeTargetId, suppressSkill, removeFromHand, rng)
+
+    fun applyEncroachingMistSummonBuff(
+        state: CombatState,
+        forPlayer: Boolean,
+        logs: MutableList<String>
+    ): CombatState = com.example.engine.applyEncroachingMistSummonBuff(state, forPlayer, logs)
+
+    fun removeFirstTemplate(hand: List<CardTemplate>, cardId: String): List<CardTemplate> =
+        com.example.engine.removeFirstTemplate(hand, cardId)
+
+    fun resolveSpellStack(state: CombatState, rng: Random = Random.Default): CombatState {
+        if (state.spellStack.isEmpty()) return state
+        var s = state
+        val activeRng = CombatEngine.resolveRng(s, rng)
+        val logs = s.combatLog.toMutableList()
+        for (entry in state.spellStack.reversed()) {
+            s = resolveSingleSpellEffect(
+                state = s,
+                card = entry.card,
+                sourceIsPlayer = entry.sourceIsPlayer,
+                bonusDmg = entry.damageBonus,
+                logs = logs,
+                targetUnitId = entry.targetUnitId,
+                rng = activeRng
+            )
+        }
+        val returnPhase = if (s.phase == CombatPhase.SPELL_STACK_PHASE) {
+            CombatPhase.MAIN_ACTION_PHASE
+        } else {
+            s.phase
+        }
+        val nextPriority = when (returnPhase) {
+            CombatPhase.COMBAT_DECLARE_ATTACK_PHASE -> PriorityHolder.PLAYER
+            CombatPhase.COMBAT_DECLARE_BLOCK_PHASE ->
+                if (s.playerInitiatedCombat) PriorityHolder.ENEMY else PriorityHolder.PLAYER
+            else -> s.lastStackCaster?.opponent() ?: s.priorityHolder
+        }
+        s = s.copy(
+            spellStack = emptyList(),
+            phase = returnPhase,
+            priorityHolder = nextPriority,
+            consecutivePasses = 0,
+            lastStackCaster = null,
+            combatLog = logs.takeLast(16)
+        )
+        s = ChampionLevelUpEngine.checkChampionLevelUps(s, logs)
+        s = RoundEngine.syncChampionSpellsInHand(s)
+        s = CombatResolutionEngine.checkGameOver(s)
+        val resolved = if (s.phase == CombatPhase.COMBAT_DECLARE_BLOCK_PHASE && s.blockCommitted && s.playerWon == null) {
+            if (s.playerInitiatedCombat) {
+                CombatResolutionEngine.finishPlayerAttackCombat(s, activeRng)
+            } else {
+                CombatResolutionEngine.finishEnemyAttackCombat(s, activeRng)
+            }
+        } else {
+            s
+        }
+        return CombatEngine.advanceRngStep(resolved, rng)
+    }
+
+    fun resolveSingleSpellEffect(
+        state: CombatState,
+        card: CardTemplate,
+        sourceIsPlayer: Boolean,
+        bonusDmg: Int = 0,
+        logs: MutableList<String>,
+        targetUnitId: String? = null,
+        rng: Random = Random.Default
+    ): CombatState =
+        com.example.engine.resolveSingleSpellEffect(state, card, sourceIsPlayer, bonusDmg, logs, targetUnitId, rng)
+
+    fun queueSkillToStack(
+        state: CombatState,
+        skillCard: CardTemplate,
+        sourceIsPlayer: Boolean,
+        targetUnitId: String? = null,
+        bonusDmg: Int = 0,
+        logs: MutableList<String> = mutableListOf()
+    ): CombatState =
+        com.example.engine.queueSkillToStack(state, skillCard, sourceIsPlayer, targetUnitId, bonusDmg, logs)
+
+    fun completeCountdownLandmark(
+        state: CombatState,
+        landmark: UnitOnBoard,
+        logs: MutableList<String>,
+        rng: Random = Random.Default
+    ): CombatState = com.example.engine.completeCountdownLandmark(state, landmark, logs, rng)
+
+    fun detachEquipmentFromUnit(unit: UnitOnBoard): Pair<UnitOnBoard, CardTemplate?> =
+        com.example.engine.detachEquipmentFromUnit(unit)
+
+    fun returnEquipmentToHand(
+        state: CombatState,
+        gear: CardTemplate?,
+        toPlayer: Boolean,
+        logs: MutableList<String>
+    ): CombatState = com.example.engine.returnEquipmentToHand(state, gear, toPlayer, logs)
+
+    fun triggerFatedOnTarget(
+        state: CombatState,
+        targetUnitId: String,
+        sourceIsPlayer: Boolean,
+        logs: MutableList<String>
+    ): CombatState = com.example.engine.triggerFatedOnTarget(state, targetUnitId, sourceIsPlayer, logs)
+
+    fun resolveHandShuffleChoice(
+        state: CombatState,
+        chosenHandInstanceId: String,
+        rng: Random = Random.Default
+    ): CombatState = com.example.engine.resolveHandShuffleChoice(state, chosenHandInstanceId, rng)
+}
