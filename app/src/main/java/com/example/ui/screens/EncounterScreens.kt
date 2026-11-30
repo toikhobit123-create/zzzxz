@@ -135,7 +135,11 @@ fun CardDraftScreen(
 
     EncounterFrame(
         title = "Chọn bài tiếp viện",
-        subtitle = "Mỗi lá bài đều được trang bị sẵn 1 vật phẩm cộng dồn",
+        subtitle = if (offers.any { it.attachedItem != null }) {
+            "Mỗi lá bài đều được trang bị sẵn 1 vật phẩm cộng dồn"
+        } else {
+            "Chọn 1 lá bài thêm vào bộ bài hành trình"
+        },
         run = run,
         modifier = modifier
     ) {
@@ -146,12 +150,14 @@ fun CardDraftScreen(
                     horizontalArrangement = Arrangement.spacedBy(GameSpacing.md)
                 ) {
                     offers.forEachIndexed { idx, offer ->
+                        val item = offer.attachedItem
+                        val baseCost = if (item?.overrideCostToOne == true) 1 else offer.card.cost
                         LandscapeCompactCardTile(
                             template = offer.card,
-                            effectiveCost = maxOf(0, offer.card.cost - offer.attachedItem.costReduction),
-                            bonusPower = offer.attachedItem.bonusPower,
-                            bonusHealth = offer.attachedItem.bonusHealth,
-                            attachedItems = listOf(offer.attachedItem),
+                            effectiveCost = maxOf(0, baseCost - (item?.costReduction ?: 0)),
+                            bonusPower = item?.bonusPower ?: 0,
+                            bonusHealth = item?.bonusHealth ?: 0,
+                            attachedItems = listOfNotNull(item),
                             testTag = "draft_card_option_$idx",
                             onClick = { onPick(offer) },
                             modifier = Modifier
@@ -166,12 +172,14 @@ fun CardDraftScreen(
                     verticalArrangement = Arrangement.spacedBy(GameSpacing.md)
                 ) {
                     itemsIndexed(offers) { idx, offer ->
+                        val item = offer.attachedItem
+                        val baseCost = if (item?.overrideCostToOne == true) 1 else offer.card.cost
                         CardTile(
                             template = offer.card,
-                            effectiveCost = maxOf(0, offer.card.cost - offer.attachedItem.costReduction),
-                            bonusPower = offer.attachedItem.bonusPower,
-                            bonusHealth = offer.attachedItem.bonusHealth,
-                            attachedItems = listOf(offer.attachedItem),
+                            effectiveCost = maxOf(0, baseCost - (item?.costReduction ?: 0)),
+                            bonusPower = item?.bonusPower ?: 0,
+                            bonusHealth = item?.bonusHealth ?: 0,
+                            attachedItems = listOfNotNull(item),
                             testTag = "draft_card_option_$idx",
                             onClick = { onPick(offer) }
                         )
@@ -383,7 +391,7 @@ fun ShopScreen(
 
     EncounterFrame(
         title = "Thương nhân nhạc công",
-        subtitle = "Dùng vàng mua bài, vật phẩm cộng dồn & sức mạnh",
+        subtitle = if (shopItems.isEmpty()) "Dùng vàng mua bài & sức mạnh" else "Dùng vàng mua bài, vật phẩm cộng dồn & sức mạnh",
         run = run,
         modifier = modifier
     ) {
@@ -424,23 +432,25 @@ fun ShopScreen(
                                 }
                             }
 
-                            item {
-                                Text(
-                                    text = "Vật phẩm cộng dồn",
-                                    style = titleHeadingStyle(12.sp, AccentIce)
-                                )
-                            }
-                            itemsIndexed(shopItems) { idx, itemOffer ->
-                                ShopOfferRowCard(
-                                    title = itemOffer.item.name,
-                                    description = itemOffer.item.description,
-                                    borderColor = rarityColor(itemOffer.item.rarity),
-                                    buttonText = if (itemOffer.purchased) "Đã mua" else "${itemOffer.goldCost}V",
-                                    enabled = !itemOffer.purchased && run.gold >= itemOffer.goldCost,
-                                    isCyan = true,
-                                    testTag = "buy_shop_item_$idx",
-                                    onClick = { onSelectItem(idx) }
-                                )
+                            if (shopItems.isNotEmpty()) {
+                                item {
+                                    Text(
+                                        text = "Vật phẩm cộng dồn",
+                                        style = titleHeadingStyle(12.sp, AccentIce)
+                                    )
+                                }
+                                itemsIndexed(shopItems) { idx, itemOffer ->
+                                    ShopOfferRowCard(
+                                        title = itemOffer.item.name,
+                                        description = itemOffer.item.description,
+                                        borderColor = rarityColor(itemOffer.item.rarity),
+                                        buttonText = if (itemOffer.purchased) "Đã mua" else "${itemOffer.goldCost}V",
+                                        enabled = !itemOffer.purchased && run.gold >= itemOffer.goldCost,
+                                        isCyan = true,
+                                        testTag = "buy_shop_item_$idx",
+                                        onClick = { onSelectItem(idx) }
+                                    )
+                                }
                             }
                         }
 
@@ -477,12 +487,14 @@ fun ShopScreen(
                                         .fillMaxHeight(),
                                     verticalArrangement = Arrangement.spacedBy(GameSpacing.xs)
                                 ) {
+                                    val cardItem = cardOffer.attachedItem
+                                    val baseCost = if (cardItem?.overrideCostToOne == true) 1 else cardOffer.card.cost
                                     LandscapeCompactCardTile(
                                         template = cardOffer.card,
-                                        effectiveCost = maxOf(0, cardOffer.card.cost - cardOffer.attachedItem.costReduction),
-                                        bonusPower = cardOffer.attachedItem.bonusPower,
-                                        bonusHealth = cardOffer.attachedItem.bonusHealth,
-                                        attachedItems = listOf(cardOffer.attachedItem),
+                                        effectiveCost = maxOf(0, baseCost - (cardItem?.costReduction ?: 0)),
+                                        bonusPower = cardItem?.bonusPower ?: 0,
+                                        bonusHealth = cardItem?.bonusHealth ?: 0,
+                                        attachedItems = listOfNotNull(cardItem),
                                         playable = !cardOffer.purchased && run.gold >= cardOffer.goldCost,
                                         modifier = Modifier
                                             .weight(1f)
@@ -536,23 +548,25 @@ fun ShopScreen(
                             }
                         }
 
-                        item {
-                            Text(
-                                text = "Vật phẩm cộng dồn (gắn vào bộ bài)",
-                                style = titleHeadingStyle(13.sp, AccentIce)
-                            )
-                        }
-                        itemsIndexed(shopItems) { idx, itemOffer ->
-                            ShopOfferRowCard(
-                                title = itemOffer.item.name,
-                                description = itemOffer.item.description,
-                                borderColor = rarityColor(itemOffer.item.rarity),
-                                buttonText = if (itemOffer.purchased) "Đã mua" else "${itemOffer.goldCost} Vàng",
-                                enabled = !itemOffer.purchased && run.gold >= itemOffer.goldCost,
-                                isCyan = true,
-                                testTag = "buy_shop_item_$idx",
-                                onClick = { onSelectItem(idx) }
-                            )
+                        if (shopItems.isNotEmpty()) {
+                            item {
+                                Text(
+                                    text = "Vật phẩm cộng dồn (gắn vào bộ bài)",
+                                    style = titleHeadingStyle(13.sp, AccentIce)
+                                )
+                            }
+                            itemsIndexed(shopItems) { idx, itemOffer ->
+                                ShopOfferRowCard(
+                                    title = itemOffer.item.name,
+                                    description = itemOffer.item.description,
+                                    borderColor = rarityColor(itemOffer.item.rarity),
+                                    buttonText = if (itemOffer.purchased) "Đã mua" else "${itemOffer.goldCost} Vàng",
+                                    enabled = !itemOffer.purchased && run.gold >= itemOffer.goldCost,
+                                    isCyan = true,
+                                    testTag = "buy_shop_item_$idx",
+                                    onClick = { onSelectItem(idx) }
+                                )
+                            }
                         }
 
                         item {
@@ -566,7 +580,7 @@ fun ShopScreen(
                                     Column(verticalArrangement = Arrangement.spacedBy(GameSpacing.xs)) {
                                         CardTile(
                                             template = cardOffer.card,
-                                            attachedItems = listOf(cardOffer.attachedItem),
+                                            attachedItems = listOfNotNull(cardOffer.attachedItem),
                                             playable = !cardOffer.purchased && run.gold >= cardOffer.goldCost
                                         )
                                         LorBrassButton(
@@ -606,9 +620,15 @@ fun ShopScreen(
     }
 
     if (pendingShopItemIndex != null) {
+        val selectedShopItem = shopItems.getOrNull(pendingShopItemIndex)?.item
+        val eligibleDeck = if (selectedShopItem != null) {
+            filterCompatibleDeckEntries(run.runDeck, selectedShopItem)
+        } else {
+            run.runDeck
+        }
         DeckCardTargetDialog(
             title = "Gắn vật phẩm vào bài",
-            deck = run.runDeck,
+            deck = eligibleDeck,
             onSelectCard = onAttachItemToCard,
             onDismiss = { onSelectItem(null) }
         )
@@ -1006,10 +1026,11 @@ private fun ReinforcementCard(
 @Composable
 fun ItemChestScreen(
     run: RunState,
-    item: ItemTemplate,
+    item: ItemTemplate?,
     championItemOptions: List<ItemTemplate> = emptyList(),
     onAttachToCard: (String) -> Unit,
     onPickChampionItem: (String) -> Unit = {},
+    onSkipEmptyChest: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     if (championItemOptions.isNotEmpty()) {
@@ -1064,7 +1085,64 @@ fun ItemChestScreen(
         return
     }
 
-    BackHandler { run.runDeck.firstOrNull()?.let { onAttachToCard(it.cardId) } }
+    if (item == null) {
+        BackHandler(onBack = onSkipEmptyChest)
+
+        EncounterFrame(
+            title = "Rương vật phẩm",
+            subtitle = "Vật phẩm nhận trong bản đồ đã được xóa để thay bộ mới",
+            run = run,
+            modifier = modifier
+        ) {
+            Box(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentAlignment = Alignment.Center
+            ) {
+                LorMetallicPanel(
+                    modifier = Modifier.widthIn(max = 460.dp),
+                    tone = LorMetalTone.CUSTOM,
+                    customBorderColor = AccentGold,
+                    cornerRadius = GameRadius.card,
+                    borderWidth = 1.5.dp,
+                    contentPadding = PaddingValues(GameSpacing.lg)
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(GameSpacing.md)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Inventory2,
+                            contentDescription = "Rương trống",
+                            tint = AccentGold,
+                            modifier = Modifier.size(34.dp)
+                        )
+                        Text(
+                            text = "Kho vật phẩm hiện đang trống",
+                            style = titleHeadingStyle(16.sp, AccentGold)
+                        )
+                        Text(
+                            text = "Toàn bộ vật phẩm nhận được trong map đã được xóa để sẵn sàng thêm bộ vật phẩm mới.",
+                            style = uiBodyStyle(12.5.sp, TextPrimary)
+                        )
+                        LorBrassButton(
+                            text = "Tiếp tục hành trình",
+                            onClick = onSkipEmptyChest,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("skip_empty_chest_button")
+                        )
+                    }
+                }
+            }
+        }
+        return
+    }
+
+    val eligibleDeck = remember(run.runDeck, item) {
+        filterCompatibleDeckEntries(run.runDeck, item)
+    }
+
+    BackHandler { eligibleDeck.firstOrNull()?.let { onAttachToCard(it.cardId) } }
 
     EncounterFrame(
         title = "Kho vật phẩm",
@@ -1142,7 +1220,7 @@ fun ItemChestScreen(
                         horizontalArrangement = Arrangement.spacedBy(GameSpacing.sm),
                         verticalArrangement = Arrangement.spacedBy(GameSpacing.sm)
                     ) {
-                        items(run.runDeck, key = { it.cardId }) { entry ->
+                        items(eligibleDeck, key = { it.cardId }) { entry ->
                             DeckTargetGridRow(
                                 entry = entry,
                                 testTag = "chest_target_${entry.cardId}",
@@ -1189,11 +1267,16 @@ fun ItemChestScreen(
                         modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(GameSpacing.sm)
                     ) {
-                        items(run.runDeck, key = { it.cardId }) { entry ->
+                        items(eligibleDeck, key = { it.cardId }) { entry ->
                             val card = CardCatalog.getCard(entry.cardId)
+                            val items = entry.attachedItemIds.map { CardCatalog.getItem(it) }
+                            val baseCost = if (items.any { it.overrideCostToOne }) 1 else card.cost
                             CardTile(
                                 template = card,
-                                attachedItems = entry.attachedItemIds.map { CardCatalog.getItem(it) },
+                                effectiveCost = maxOf(0, baseCost - items.sumOf { it.costReduction }),
+                                bonusPower = items.sumOf { it.bonusPower },
+                                bonusHealth = items.sumOf { it.bonusHealth },
+                                attachedItems = items,
                                 testTag = "chest_target_${entry.cardId}",
                                 onClick = { onAttachToCard(entry.cardId) }
                             )
@@ -1690,8 +1773,10 @@ private fun LandscapeCompactCardTile(
                         color = SurfaceElevated,
                         border = BorderStroke(1.dp, BorderGoldMuted)
                     ) {
+                        val basePow = if (attachedItems.any { it.setStatsToOneOne }) 1 else template.basePower
+                        val baseHp = if (attachedItems.any { it.setStatsToOneOne }) 1 else template.baseHealth
                         Text(
-                            text = "${template.basePower + bonusPower}|${template.baseHealth + bonusHealth}",
+                            text = "${basePow + bonusPower}|${baseHp + bonusHealth}",
                             style = statNumericStyle(11.sp, SemanticAttack),
                             modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
                         )
@@ -1720,7 +1805,7 @@ private fun LandscapeCompactCardTile(
             }
 
             // Keywords & Description
-            val allKeywords = (template.keywords + attachedItems.mapNotNull { it.grantedKeyword }).toList()
+            val allKeywords = (template.keywords + attachedItems.flatMap { it.allGrantedKeywords }).toList()
             Column(
                 modifier = Modifier
                     .weight(1f)
@@ -1802,9 +1887,12 @@ private fun DeckTargetGridRow(
 ) {
     val card = CardCatalog.getCard(entry.cardId)
     val items = entry.attachedItemIds.map { CardCatalog.getItem(it) }
-    val effCost = maxOf(0, card.cost - items.sumOf { it.costReduction })
-    val effPow = card.basePower + items.sumOf { it.bonusPower }
-    val effHp = card.baseHealth + items.sumOf { it.bonusHealth }
+    val baseCost = if (items.any { it.overrideCostToOne }) 1 else card.cost
+    val basePow = if (items.any { it.setStatsToOneOne }) 1 else card.basePower
+    val baseHp = if (items.any { it.setStatsToOneOne }) 1 else card.baseHealth
+    val effCost = maxOf(0, baseCost - items.sumOf { it.costReduction })
+    val effPow = basePow + items.sumOf { it.bonusPower }
+    val effHp = baseHp + items.sumOf { it.bonusHealth }
     val artRes = cardPortraitRes(card.id)
     val hasStats = card.type == CardType.UNIT || card.type == CardType.CHAMPION || card.type == CardType.EQUIPMENT
 
@@ -1937,4 +2025,24 @@ private fun DeckCardTargetDialog(
             }
         }
     }
+}
+
+private fun filterCompatibleDeckEntries(
+    deck: List<DeckCardEntry>,
+    item: ItemTemplate
+): List<DeckCardEntry> {
+    val compatible = deck.filter { entry ->
+        val card = CardCatalog.findCardOrNull(entry.cardId) ?: return@filter false
+        if (card.type == CardType.SPELL || card.type == CardType.LANDMARK) {
+            item.costReduction > 0 ||
+                item.farsightGameStartDraw ||
+                item.forSpellsOnly ||
+                item.onPlayDrawOne ||
+                item.refillManaOnPlay > 0 ||
+                item.onPlayHealNexusEqualToCurrentMana
+        } else {
+            !item.forSpellsOnly && (item.minBaseCost == 0 || card.cost >= item.minBaseCost)
+        }
+    }
+    return compatible.ifEmpty { deck }
 }

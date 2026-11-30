@@ -29,6 +29,63 @@ internal fun grantEnemyRoyalStrengthIfEligible(
     })
 }
 
+internal fun unitResolvedSubtypes(unit: UnitOnBoard): Set<String> = buildSet {
+    unit.template.resolvedSubtype?.let { add(it) }
+    unit.attachedItems.mapNotNull { it.grantedSubtype }.forEach { add(it) }
+}
+
+internal fun plantEnemyFlashbombsTop8(
+    state: CombatState,
+    count: Int,
+    rng: Random
+): CombatState {
+    if (count <= 0) return state
+    val slots = state.enemyTopDeckFlashbombs.toMutableList()
+    while (slots.size < 8) slots.add(0)
+    repeat(count) {
+        val idx = rng.nextInt(8)
+        slots[idx] = slots[idx] + 1
+    }
+    return state.copy(enemyTopDeckFlashbombs = slots)
+}
+
+internal fun spawnPlayerTentacle(
+    state: CombatState,
+    amount: Int,
+    logs: MutableList<String>,
+    rng: Random = Random.Default
+): CombatState {
+    if (amount <= 0) return state
+    var s = state
+    val existingTentacle = s.playerBoard
+        .filter { it.template.id == "card_tentacle" && !it.isSilenced }
+        .maxByOrNull { it.power + it.health }
+    if (existingTentacle != null) {
+        s = s.copy(playerBoard = s.playerBoard.map { u ->
+            if (u.instanceId == existingTentacle.instanceId) {
+                u.copy(
+                    power = u.power + amount,
+                    health = u.health + amount,
+                    maxHealth = u.maxHealth + amount
+                )
+            } else u
+        })
+        logs.add("Sinh Sản $amount: ${existingTentacle.template.name} nhận +$amount|+$amount!")
+        return s
+    }
+    if (s.playerBoard.size < 6) {
+        val tentacleTmpl = CardCatalog.getCard("card_tentacle")
+        val extraStats = maxOf(0, amount - 1)
+        val tentacleCard = RoundEngine.createHandInstance(tentacleTmpl, isCreated = true).copy(
+            bonusPower = extraStats,
+            bonusHealth = extraStats
+        )
+        s = summonPlayerUnit(s, tentacleCard, logs, rng = rng).first
+        logs.add("Sinh Sản $amount: Triệu hồi Xúc Tu ($amount|$amount)!")
+    }
+    return s
+}
+
 internal fun summonPlayerUnit(
     state: CombatState,
     card: HandCardInstance,
@@ -36,7 +93,8 @@ internal fun summonPlayerUnit(
     forceEphemeral: Boolean = false,
     targetUnitId: String? = null,
     suppressSkill: Boolean = false,
-    rng: Random = Random.Default
+    rng: Random = Random.Default,
+    playedCostOverride: Int? = null
 ): Pair<CombatState, String?> {
     if (state.playerBoard.size >= 6) return state to null
 
@@ -67,8 +125,32 @@ internal fun summonPlayerUnit(
         keywords = keywords + Keyword.sharablePool.random(activeRng)
     }
 
-    var power = tmpl.basePower + card.bonusPower
-    var health = tmpl.baseHealth + card.bonusHealth + strengthOfStoneCount
+    val hasPoroFluft = card.attachedItems.any { it.setStatsToOneOne }
+    val hasTitanicGrowth = card.attachedItems.any { it.setBaseStatsToEightOnSummon }
+    val startingBasePower = when {
+        hasPoroFluft -> 1
+        hasTitanicGrowth -> maxOf(8, tmpl.basePower)
+        else -> tmpl.basePower
+    }
+    val startingBaseHealth = when {
+        hasPoroFluft -> 1
+        hasTitanicGrowth -> maxOf(8, tmpl.baseHealth)
+        else -> tmpl.baseHealth
+    }
+    if (hasPoroFluft) {
+        logs.add("Bầy Poro: Biến chỉ số cơ bản của ${tmpl.name} thành 1|1!")
+    } else if (hasTitanicGrowth) {
+        logs.add("Khổng Lồ Hóa: Nâng chỉ số cơ bản của ${tmpl.name} lên $startingBasePower|$startingBaseHealth!")
+    }
+
+    var power = startingBasePower + card.bonusPower
+    var health = startingBaseHealth + card.bonusHealth + strengthOfStoneCount
+    card.attachedItems.forEach { item ->
+        if (item.doubleBuffChanceOnSummon && item.bonusPower > 0 && activeRng.nextBoolean()) {
+            power += item.bonusPower
+            logs.add("${item.name} nhân đôi bùa lợi (+${item.bonusPower}|+0) cho ${tmpl.name}!")
+        }
+    }
     if (tmpl.id == "card_encroaching_mist") {
         power += s.playerMistStatBonus
         health += s.playerMistStatBonus
@@ -191,7 +273,7 @@ internal fun summonPlayerUnit(
         keywords = keywords,
         impactStacks = impactCount,
         spiritStacks = spiritCount,
-        hasBarrier = keywords.contains(Keyword.BARRIER),
+        hasBarrier = keywords.contains(Keyword.BARRIER) || card.attachedItems.any { it.onSummonBarrier },
         hasSpellShield = keywords.contains(Keyword.SPELLSHIELD),
         hasDeathless = keywords.contains(Keyword.DEATHLESS),
         isLeveledUp = isMatchLeveledChamp,
@@ -247,6 +329,30 @@ internal fun summonPlayerUnit(
 
     s = PowerResolver.onPostAllySummonEffects(s, unitId, unit, isAllyUnit, logs)
     s = RoundEngine.refreshEvolveAndSeenKeywords(s, logs)
+
+    val blackCleaverCount = card.attachedItems.count { it.doubleStatsOnSummon }
+    if (blackCleaverCount > 0) {
+        repeat(blackCleaverCount) {
+            s.playerBoard.find { it.instanceId == unitId }?.let { liveUnit ->
+                val addPow = maxOf(0, liveUnit.power)
+                val addHp = maxOf(0, liveUnit.health)
+                s = s.copy(
+                    playerBoard = s.playerBoard.map { u ->
+                        if (u.instanceId == unitId) {
+                            RoundEngine.applyPluckyPoroEmpowerment(
+                                u.copy(
+                                    power = u.power + addPow,
+                                    health = u.health + addHp,
+                                    maxHealth = u.maxHealth + addHp
+                                )
+                            )
+                        } else u
+                    }
+                )
+                logs.add("Black Cleaver: Nhân đôi Sức Mạnh và Máu của ${liveUnit.template.name} thành ${liveUnit.power + addPow}|${liveUnit.health + addHp}!")
+            }
+        }
+    }
 
     if (isAllyUnit && s.championId == "champ_tryndamere" && s.starLevel >= 6) {
         s.playerBoard.find { it.instanceId == unitId }?.let { liveUnit ->
@@ -507,7 +613,128 @@ internal fun summonPlayerUnit(
 
     if (!forceEphemeral && card.attachedItems.any { it.onSummonEphemeralCopy }) {
         if (s.playerBoard.size < 6) {
-            s = summonPlayerUnit(s, card, logs, forceEphemeral = true, rng = activeRng).first
+            s = summonPlayerUnit(s, card, logs, forceEphemeral = true, rng = activeRng, playedCostOverride = playedCostOverride).first
+        }
+    }
+
+    val spatulaCount = card.attachedItems.count { it.goldenSpatulaTribeBuff }
+    if (spatulaCount > 0 && isAllyUnit) {
+        val liveSelf = s.playerBoard.find { it.instanceId == unitId }
+        val mySubtypes = liveSelf?.let(::unitResolvedSubtypes).orEmpty()
+        if (mySubtypes.isNotEmpty()) {
+            val buffAmt = 2 * spatulaCount
+            var buffedAny = false
+            s = s.copy(playerBoard = s.playerBoard.map { ally ->
+                if (ally.instanceId != unitId &&
+                    ally.template.type != CardType.LANDMARK &&
+                    unitResolvedSubtypes(ally).intersect(mySubtypes).isNotEmpty()
+                ) {
+                    buffedAny = true
+                    RoundEngine.applyPluckyPoroEmpowerment(
+                        ally.copy(
+                            power = ally.power + buffAmt,
+                            health = ally.health + buffAmt,
+                            maxHealth = ally.maxHealth + buffAmt
+                        )
+                    )
+                } else ally
+            })
+            if (buffedAny) {
+                logs.add("Xẻng Vàng (${tmpl.name}): Ban +$buffAmt|+$buffAmt cho các đồng minh cùng nhóm bài phụ!")
+            }
+        }
+    }
+
+    val flashbombsToPlant = card.attachedItems.sumOf { it.plantFlashbombsTop8OnSummon }
+    if (flashbombsToPlant > 0) {
+        s = plantEnemyFlashbombsTop8(s, flashbombsToPlant, activeRng)
+        logs.add("Túi Bom Mù (${tmpl.name}): Gài $flashbombsToPlant Bẫy Bom Mù vào 8 lá trên cùng của đối thủ!")
+    }
+
+    val spawnItemCount = card.attachedItems.count { it.spawnCostOnSummon }
+    if (spawnItemCount > 0) {
+        val spawnAmt = maxOf(0, playedCostOverride ?: card.effectiveCost) * spawnItemCount
+        if (spawnAmt > 0) {
+            s = spawnPlayerTentacle(s, spawnAmt, logs, activeRng)
+        }
+    }
+
+    val frostbiteItemCount = card.attachedItems.count { it.onSummonFrostbiteStrongest }
+    repeat(frostbiteItemCount) {
+        val enemyCandidates = s.enemyBoard.filter { it.template.type != CardType.LANDMARK }
+        val strongestEnemy = enemyCandidates
+            .filter { !it.isFrostbitten }
+            .maxWithOrNull(compareBy<UnitOnBoard> { it.effectivePower }.thenBy { it.health })
+            ?: enemyCandidates.maxWithOrNull(compareBy<UnitOnBoard> { it.effectivePower }.thenBy { it.health })
+        if (strongestEnemy != null) {
+            s = CombatResolutionEngine.frostbiteUnit(
+                state = s,
+                unitId = strongestEnemy.instanceId,
+                isEnemy = true,
+                isSpell = false,
+                fromAllyEffect = false,
+                logs = logs
+            )
+            logs.add("Frost Spikes (${tmpl.name}): Đóng Băng kẻ địch mạnh nhất (${strongestEnemy.template.name})!")
+        }
+    }
+
+    val drawItemCount = card.attachedItems.count { it.onSummonDrawOne }
+    if (drawItemCount > 0) {
+        repeat(drawItemCount) {
+            s = RoundEngine.drawPlayerCard(s, activeRng)
+        }
+        logs.add("Philosopher's Stone (${tmpl.name}): Rút $drawItemCount lá bài!")
+    }
+
+    val goldenPanCount = card.attachedItems.count { it.onSummonRandomOneCostPoro }
+    if (goldenPanCount > 0) {
+        val poroPool = listOf("card_tough_poro", "card_sumpworks_mapper", "card_lonely_poro", "card_nimble_poro")
+        repeat(goldenPanCount) {
+            if (s.playerBoard.size < 6) {
+                val chosenPoro = CardCatalog.getCard(poroPool.random(activeRng))
+                s = summonPlayerUnit(
+                    s,
+                    RoundEngine.createHandInstance(chosenPoro, isCreated = true),
+                    logs,
+                    rng = activeRng
+                ).first
+                logs.add("Golden Pan (${tmpl.name}): Triệu hồi ${chosenPoro.name}!")
+            }
+        }
+    }
+
+    val manaDepositCount = card.attachedItems.count { it.refillCostManaOnSummon }
+    if (manaDepositCount > 0) {
+        val playedCost = maxOf(0, playedCostOverride ?: s.effectivePlayCost(card))
+        val refillAmount = playedCost * manaDepositCount
+        if (refillAmount > 0) {
+            val manaCap = maxOf(s.playerMaxMana, s.playerMana).coerceIn(1, 10)
+            s = s.copy(playerMana = minOf(manaCap, s.playerMana + refillAmount))
+            logs.add("Mana Deposit (${tmpl.name}): Hồi lại $refillAmount Năng Lượng!")
+        }
+    }
+
+    val icebornCount = card.attachedItems.count { it.onSummonCaptureStrongest }
+    if (icebornCount > 0) {
+        repeat(icebornCount) {
+            if (s.playerBoard.any { it.instanceId == unitId }) {
+                val strongestEnemy = s.enemyBoard
+                    .filter { it.template.type != CardType.LANDMARK }
+                    .maxWithOrNull(compareBy<UnitOnBoard> { it.effectivePower }.thenBy { it.health })
+                if (strongestEnemy != null) {
+                    s = captureUnit(
+                        state = s,
+                        captorId = unitId,
+                        captorIsPlayer = true,
+                        targetId = strongestEnemy.instanceId,
+                        targetIsEnemy = true,
+                        isSpell = false,
+                        fromAllyEffect = false,
+                        logs = logs
+                    )
+                }
+            }
         }
     }
 
@@ -1054,7 +1281,7 @@ internal fun detachEquipmentFromUnit(unit: UnitOnBoard): Pair<UnitOnBoard, CardT
     val gear = unit.equippedGear ?: return unit to null
     val retainKeywords = buildSet {
         addAll(unit.template.keywords)
-        unit.attachedItems.mapNotNull { it.grantedKeyword }.forEach { add(it) }
+        unit.attachedItems.flatMap { it.allGrantedKeywords }.forEach { add(it) }
         unit.supportKeyword?.let { add(it) }
         if (unit.isSilenced) add(Keyword.SILENCE)
     }

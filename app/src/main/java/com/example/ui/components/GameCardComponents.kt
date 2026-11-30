@@ -166,7 +166,7 @@ fun CardTile(
         else -> TextSecondary
     }
 
-    val allKeywords = (template.keywords + extraKeywords + attachedItems.mapNotNull { it.grantedKeyword }).toList()
+    val allKeywords = (template.keywords + extraKeywords + attachedItems.flatMap { it.allGrantedKeywords }).toList()
     val hasUnitStats = template.type == CardType.UNIT ||
         template.type == CardType.CHAMPION ||
         template.type == CardType.EQUIPMENT
@@ -483,8 +483,10 @@ fun CardTile(
 
             // Bottom-Right Attack & Health Badges
             if (hasUnitStats) {
-                val totalPow = template.basePower + bonusPower
-                val totalHp = template.baseHealth + bonusHealth
+                val basePow = if (attachedItems.any { it.setStatsToOneOne }) 1 else template.basePower
+                val baseHp = if (attachedItems.any { it.setStatsToOneOne }) 1 else template.baseHealth
+                val totalPow = basePow + bonusPower
+                val totalHp = baseHp + bonusHealth
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End,
@@ -889,12 +891,15 @@ fun HandCardView(
         shadowElevation = 0.dp
     ) {
         if (isFullFrameCardArt(template.id) && portraitRes != null) {
-            val itemBaseCost = maxOf(0, template.cost - handCard.attachedItems.sumOf { it.costReduction })
+            val baseCost = if (handCard.attachedItems.any { it.overrideCostToOne }) 1 else template.cost
+            val itemBaseCost = maxOf(0, baseCost - handCard.attachedItems.sumOf { it.costReduction })
             val itemBasePow = handCard.attachedItems.sumOf { it.bonusPower }
             val itemBaseHp = handCard.attachedItems.sumOf { it.bonusHealth }
-            val hasModifiedCost = effectiveCost != itemBaseCost
+            val hasModifiedCost = effectiveCost != itemBaseCost || handCard.attachedItems.any { it.overrideCostToOne }
             val hasModifiedStats = hasUnitStats &&
-                (handCard.bonusPower + lvPowBonus != itemBasePow || handCard.bonusHealth + lvHpBonus != itemBaseHp)
+                (handCard.attachedItems.any { it.setStatsToOneOne } ||
+                    handCard.bonusPower + lvPowBonus != itemBasePow ||
+                    handCard.bonusHealth + lvHpBonus != itemBaseHp)
 
             Box(
                 modifier = Modifier
@@ -965,8 +970,10 @@ fun HandCardView(
                 }
 
                 if (showDetails && hasModifiedStats) {
-                    val totalPow = template.basePower + handCard.bonusPower + lvPowBonus
-                    val totalHp = template.baseHealth + handCard.bonusHealth + lvHpBonus
+                    val basePow = if (handCard.attachedItems.any { it.setStatsToOneOne }) 1 else template.basePower
+                    val baseHp = if (handCard.attachedItems.any { it.setStatsToOneOne }) 1 else template.baseHealth
+                    val totalPow = basePow + handCard.bonusPower + lvPowBonus
+                    val totalHp = baseHp + handCard.bonusHealth + lvHpBonus
                     Surface(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
@@ -1147,8 +1154,10 @@ fun HandCardView(
                                     Spacer(modifier = Modifier.weight(1f))
                                 }
                                 if (hasUnitStats) {
-                                    val totalPow = template.basePower + handCard.bonusPower + lvPowBonus
-                                    val totalHp = template.baseHealth + handCard.bonusHealth + lvHpBonus
+                                    val basePow = if (handCard.attachedItems.any { it.setStatsToOneOne }) 1 else template.basePower
+                                    val baseHp = if (handCard.attachedItems.any { it.setStatsToOneOne }) 1 else template.baseHealth
+                                    val totalPow = basePow + handCard.bonusPower + lvPowBonus
+                                    val totalHp = baseHp + handCard.bonusHealth + lvHpBonus
                                     Box(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(GameRadius.badge))
@@ -1751,9 +1760,10 @@ fun RunDeckDialog(
                             fontSize = 13.sp,
                             color = TextPrimary
                         )
+                        val previewCost = if (items.any { it.overrideCostToOne }) 1 else card.cost
                         CardTile(
                             template = card,
-                            effectiveCost = maxOf(0, card.cost - items.sumOf { it.costReduction }),
+                            effectiveCost = maxOf(0, previewCost - items.sumOf { it.costReduction }),
                             bonusPower = items.sumOf { it.bonusPower },
                             bonusHealth = items.sumOf { it.bonusHealth },
                             attachedItems = items,

@@ -58,19 +58,20 @@ sealed interface AppScreen {
     data object Reinforcement : AppScreen
     data object ItemChest : AppScreen
     data object NarrativeEvent : AppScreen
+    data object SandboxItemLab : AppScreen
     data object RunSummary : AppScreen
 }
 
 @Immutable
 data class CardRewardOffer(
     val card: CardTemplate,
-    val attachedItem: ItemTemplate
+    val attachedItem: ItemTemplate? = null
 )
 
 @Immutable
 data class ShopCardOffer(
     val card: CardTemplate,
-    val attachedItem: ItemTemplate,
+    val attachedItem: ItemTemplate? = null,
     val goldCost: Int,
     val purchased: Boolean = false
 )
@@ -258,9 +259,9 @@ class GameViewModel(
             completedNodeIds = listOf(startNode.id),
             currentNexusHp = loadout.maxNexusHp,
             maxNexusHp = loadout.maxNexusHp,
-            gold = loadout.startingGold,
-            rerollsRemaining = loadout.startingRerolls,
-            revivesRemaining = loadout.startingRevives,
+            gold = if (adventure.isSandbox) 9999 else loadout.startingGold,
+            rerollsRemaining = if (adventure.isSandbox) 99 else loadout.startingRerolls,
+            revivesRemaining = if (adventure.isSandbox) 99 else loadout.startingRevives,
             activePowerIds = emptyList(),
             runDeck = initialDeck,
             battlesWon = 0
@@ -276,7 +277,12 @@ class GameViewModel(
                 chestChampionItemOptions = emptyList()
             )
         }
-        persistAndShowMap(run, "Khởi hành ${adventure.name} cùng ${champion.name}!")
+        val startBanner = if (adventure.isSandbox) {
+            "Vào Phòng Tập Custom! Mở Xưởng Item để gắn mọi vật phẩm lên bài và đấu thử."
+        } else {
+            "Khởi hành ${adventure.name} cùng ${champion.name}!"
+        }
+        persistAndShowMap(run, startBanner)
     }
 
     internal fun applyLevelDeckItems(baseDeck: List<DeckCardEntry>, championLevel: Int): List<DeckCardEntry> {
@@ -328,8 +334,9 @@ class GameViewModel(
     }
 
     fun isNodeAvailable(run: RunState, node: MapNode): Boolean {
-        if (run.completedNodeIds.contains(node.id)) return false
         val adventure = AdventureCatalog.findAdventureOrNull(run.adventureId) ?: return false
+        if (adventure.isSandbox) return node.type != NodeType.START
+        if (run.completedNodeIds.contains(node.id)) return false
         val current = adventure.mapNodes.find { it.id == run.currentNodeId } ?: return false
         return run.completedNodeIds.contains(current.id) && current.nextNodeIds.contains(node.id)
     }
@@ -378,15 +385,25 @@ class GameViewModel(
                     val cost = 75 + offer.card.cost * 15
                     ShopCardOffer(offer.card, offer.attachedItem, cost)
                 }
-                val shopItems = List(3) {
-                    val targetRarity = rollRarity(rarityOddsForLevel(champLevel))
-                    val candidates = CardCatalog.items.filter { it.rarity == targetRarity }.ifEmpty { CardCatalog.items }
-                    candidates.random()
-                }.distinctBy { it.id }.ifEmpty { CardCatalog.items.shuffled().take(3) }
-                    .let { base ->
-                        if (base.size < 3) (base + CardCatalog.items.shuffled()).distinctBy { it.id }.take(3) else base
+                val itemPool = CardCatalog.mapItems.filter { item ->
+                    run.runDeck.any { entry ->
+                        CardCatalog.findCardOrNull(entry.cardId)?.let { card ->
+                            isItemCompatibleWithCard(item, card)
+                        } == true
                     }
-                    .map { item -> ShopItemOffer(item, item.rarity.shopCostGold) }
+                }
+                val shopItems = if (itemPool.isEmpty()) {
+                    emptyList()
+                } else {
+                    List(3) {
+                        val targetRarity = rollRarity(rarityOddsForLevel(champLevel))
+                        pickItemForRarityWithFallback(itemPool, targetRarity) ?: itemPool.random()
+                    }.distinctBy { it.id }.ifEmpty { itemPool.shuffled().take(3) }
+                        .let { base ->
+                            if (base.size < 3) (base + itemPool.shuffled()).distinctBy { it.id }.take(3) else base
+                        }
+                        .map { item -> ShopItemOffer(item, item.rarity.shopCostGold) }
+                }
                 val availablePowers = CardCatalog.powers.filterNot { run.activePowerIds.contains(it.id) }
                 val shopPower = pickPowerByOdds(availablePowers, champLevel)?.let { pow ->
                     ShopPowerOffer(pow, pow.rarity.shopCostGold + 75)
@@ -421,23 +438,33 @@ class GameViewModel(
                 }
             }
             NodeType.ITEM_CHEST -> {
-                if (node.isChampionItemNode) {
-                    val champItems = listOf(
-                        CardCatalog.getItem("item_titan_crest"),
-                        CardCatalog.getItem("item_warmog_blessing"),
-                        CardCatalog.getItem("item_mana_vitality")
-                    )
+                if (adventure.isSandbox) {
                     _uiState.update {
                         it.copy(
-                            chestOfferedItem = champItems.first(),
+                            activeNodeIdInProgress = node.id,
+                            screen = AppScreen.SandboxItemLab
+                        )
+                    }
+                } else if (node.isChampionItemNode) {
+                    val champItems = CardCatalog.mapChampionChestItemIds.mapNotNull { CardCatalog.findItemOrNull(it) }
+                    _uiState.update {
+                        it.copy(
+                            chestOfferedItem = champItems.firstOrNull(),
                             chestChampionItemOptions = champItems,
                             activeNodeIdInProgress = node.id,
                             screen = AppScreen.ItemChest
                         )
                     }
                 } else {
-                    val item = CardCatalog.items.filter { it.rarity != Rarity.COMMON }.randomOrNull()
-                        ?: CardCatalog.items.random()
+                    val itemPool = CardCatalog.mapItems.filter { item ->
+                        run.runDeck.any { entry ->
+                            CardCatalog.findCardOrNull(entry.cardId)?.let { card ->
+                                isItemCompatibleWithCard(item, card)
+                            } == true
+                        }
+                    }
+                    val item = itemPool.filter { it.rarity != Rarity.COMMON }.randomOrNull()
+                        ?: itemPool.randomOrNull()
                     _uiState.update {
                         it.copy(
                             chestOfferedItem = item,
@@ -462,6 +489,151 @@ class GameViewModel(
                 completeNodeAndReturnToMap(run, node.id)
             }
         }
+    }
+
+    // --- CUSTOM SANDBOX ITEM LAB ---
+
+    fun openSandboxItemLab() {
+        val run = _uiState.value.activeRun ?: return
+        val adventure = AdventureCatalog.findAdventureOrNull(run.adventureId) ?: return
+        if (!adventure.isSandbox) return
+        _uiState.update {
+            it.copy(
+                activeNodeIdInProgress = null,
+                screen = AppScreen.SandboxItemLab
+            )
+        }
+    }
+
+    fun closeSandboxItemLab() {
+        val run = _uiState.value.activeRun ?: return
+        _uiState.update {
+            it.copy(
+                activeNodeIdInProgress = null,
+                screen = AppScreen.AdventureMap,
+                activeRun = run
+            )
+        }
+    }
+
+    fun sandboxAttachItemToCard(cardId: String, itemId: String) {
+        val run = _uiState.value.activeRun ?: return
+        val adventure = AdventureCatalog.findAdventureOrNull(run.adventureId) ?: return
+        if (!adventure.isSandbox) return
+        val card = CardCatalog.findCardOrNull(cardId) ?: return
+        val item = CardCatalog.findItemOrNull(itemId) ?: return
+        if (!isItemCompatibleWithCard(item, card)) {
+            _uiState.update {
+                it.copy(bannerMessage = "${item.name} không tương thích với ${card.name}!")
+            }
+            return
+        }
+        val updatedDeck = if (run.runDeck.any { it.cardId == cardId }) {
+            attachItemToCardInDeck(run.runDeck, cardId, itemId)
+        } else {
+            addCardWithItemToDeck(run.runDeck, cardId, itemId)
+        }
+        _uiState.update {
+            it.copy(
+                activeRun = run.copy(runDeck = updatedDeck),
+                bannerMessage = "Đã gắn ${item.name} lên ${card.name}."
+            )
+        }
+    }
+
+    fun sandboxRemoveItemAtIndex(cardId: String, itemIndex: Int) {
+        val run = _uiState.value.activeRun ?: return
+        val adventure = AdventureCatalog.findAdventureOrNull(run.adventureId) ?: return
+        if (!adventure.isSandbox) return
+        val updatedDeck = run.runDeck.map { entry ->
+            if (entry.cardId == cardId && itemIndex in entry.attachedItemIds.indices) {
+                val mutable = entry.attachedItemIds.toMutableList()
+                mutable.removeAt(itemIndex)
+                entry.copy(attachedItemIds = mutable)
+            } else entry
+        }
+        _uiState.update {
+            it.copy(activeRun = run.copy(runDeck = updatedDeck))
+        }
+    }
+
+    fun sandboxClearCardItems(cardId: String) {
+        val run = _uiState.value.activeRun ?: return
+        val adventure = AdventureCatalog.findAdventureOrNull(run.adventureId) ?: return
+        if (!adventure.isSandbox) return
+        val updatedDeck = run.runDeck.map { entry ->
+            if (entry.cardId == cardId) entry.copy(attachedItemIds = emptyList()) else entry
+        }
+        _uiState.update {
+            it.copy(
+                activeRun = run.copy(runDeck = updatedDeck),
+                bannerMessage = "Đã gỡ toàn bộ vật phẩm trên ${CardCatalog.getCard(cardId).name}."
+            )
+        }
+    }
+
+    fun sandboxAddCardToDeck(cardId: String, copies: Int = 2) {
+        val run = _uiState.value.activeRun ?: return
+        val adventure = AdventureCatalog.findAdventureOrNull(run.adventureId) ?: return
+        if (!adventure.isSandbox) return
+        val card = CardCatalog.findCardOrNull(cardId) ?: return
+        val existing = run.runDeck.find { it.cardId == cardId }
+        val updatedDeck = if (existing != null) {
+            run.runDeck.map { entry ->
+                if (entry.cardId == cardId) entry.copy(copies = (entry.copies + 1).coerceAtMost(6)) else entry
+            }
+        } else {
+            run.runDeck + DeckCardEntry(cardId = cardId, copies = copies.coerceIn(1, 6))
+        }
+        _uiState.update {
+            it.copy(
+                activeRun = run.copy(runDeck = updatedDeck),
+                bannerMessage = "Đã thêm ${card.name} vào bộ bài test."
+            )
+        }
+    }
+
+    fun sandboxRemoveCardFromDeck(cardId: String) {
+        val run = _uiState.value.activeRun ?: return
+        val adventure = AdventureCatalog.findAdventureOrNull(run.adventureId) ?: return
+        if (!adventure.isSandbox) return
+        if (run.runDeck.size <= 1) {
+            _uiState.update { it.copy(bannerMessage = "Bộ bài test cần ít nhất 1 lá bài.") }
+            return
+        }
+        val updatedDeck = run.runDeck.filterNot { it.cardId == cardId }
+        _uiState.update {
+            it.copy(activeRun = run.copy(runDeck = updatedDeck))
+        }
+    }
+
+    fun sandboxLaunchTestCombat(nodeId: String = "sb_dummy_basic") {
+        val state = _uiState.value
+        val run = state.activeRun ?: return
+        val adventure = AdventureCatalog.findAdventureOrNull(run.adventureId) ?: return
+        if (!adventure.isSandbox) return
+        val loadout = state.championLoadouts[run.championId] ?: return
+        val node = adventure.mapNodes.find { it.id == nodeId }
+            ?: adventure.mapNodes.firstOrNull {
+                it.type == NodeType.COMBAT || it.type == NodeType.ELITE_COMBAT || it.type == NodeType.MID_BOSS
+            }
+            ?: return
+        val combat = CombatEngine.createEncounter(
+            run,
+            loadout,
+            adventure,
+            node,
+            rngSeed = kotlin.random.Random.nextLong()
+        )
+        _uiState.update {
+            it.copy(
+                combatState = combat,
+                activeNodeIdInProgress = node.id,
+                pendingPostCombatNode = node,
+                screen = AppScreen.Combat
+            )
+        }
+        scheduleAiTurnIfNeeded(combat)
     }
 
     // --- DRAFT & ENCOUNTER ACTIONS ---
@@ -501,6 +673,39 @@ class GameViewModel(
         return pickPowerForRarityWithFallback(pool, rarity)
     }
 
+    internal fun isItemCompatibleWithCard(item: ItemTemplate, card: CardTemplate): Boolean {
+        if (card.type == CardType.SPELL || card.type == CardType.LANDMARK) {
+            return item.costReduction > 0 ||
+                item.farsightGameStartDraw ||
+                item.forSpellsOnly ||
+                item.onPlayDrawOne ||
+                item.refillManaOnPlay > 0 ||
+                item.onPlayHealNexusEqualToCurrentMana
+        }
+        if (item.forSpellsOnly) return false
+        if (item.minBaseCost > 0 && card.cost < item.minBaseCost) return false
+        return true
+    }
+
+    internal fun pickItemForRarityWithFallback(
+        pool: List<ItemTemplate>,
+        targetRarity: Rarity,
+        random: Random = Random.Default
+    ): ItemTemplate? {
+        if (pool.isEmpty()) return null
+        val fallbackOrder = when (targetRarity) {
+            Rarity.COMMON -> listOf(Rarity.COMMON, Rarity.RARE, Rarity.EPIC, Rarity.LEGENDARY)
+            Rarity.RARE -> listOf(Rarity.RARE, Rarity.COMMON, Rarity.EPIC, Rarity.LEGENDARY)
+            Rarity.EPIC -> listOf(Rarity.EPIC, Rarity.RARE, Rarity.LEGENDARY, Rarity.COMMON)
+            Rarity.LEGENDARY -> listOf(Rarity.LEGENDARY, Rarity.EPIC, Rarity.RARE, Rarity.COMMON)
+        }
+        for (candidateRarity in fallbackOrder) {
+            val match = pool.filter { it.rarity == candidateRarity }
+            if (match.isNotEmpty()) return match[random.nextInt(match.size)]
+        }
+        return pool[random.nextInt(pool.size)]
+    }
+
     internal fun rollCardOffers(count: Int = 3, championLevel: Int = 1): List<CardRewardOffer> {
         val odds = rarityOddsForLevel(championLevel)
         val pickedCards = mutableListOf<CardTemplate>()
@@ -513,13 +718,14 @@ class GameViewModel(
             pickedCards.add(candidates.random())
         }
         return pickedCards.map { card ->
-            val validItems = if (card.type == CardType.SPELL || card.type == CardType.LANDMARK) {
-                CardCatalog.items.filter { it.category == com.example.model.ItemCategory.ECONOMY || it.farsightGameStartDraw }
+            val itemPool = CardCatalog.mapItems
+            val chosenItem = if (itemPool.isEmpty()) {
+                null
             } else {
-                CardCatalog.items
+                val validItems = itemPool.filter { isItemCompatibleWithCard(it, card) }.ifEmpty { itemPool }
+                val itemRarity = rollRarity(odds)
+                pickItemForRarityWithFallback(validItems, itemRarity) ?: validItems.random()
             }
-            val itemRarity = rollRarity(odds)
-            val chosenItem = validItems.filter { it.rarity == itemRarity }.randomOrNull() ?: validItems.random()
             CardRewardOffer(card, chosenItem)
         }
     }
@@ -539,8 +745,9 @@ class GameViewModel(
     fun pickCardReward(offer: CardRewardOffer) {
         val state = _uiState.value
         val run = state.activeRun ?: return
-        val updatedDeck = addCardWithItemToDeck(run.runDeck, offer.card.id, offer.attachedItem.id)
+        val updatedDeck = addCardWithItemToDeck(run.runDeck, offer.card.id, offer.attachedItem?.id)
         val updatedRun = run.copy(runDeck = updatedDeck)
+        val itemSuffix = offer.attachedItem?.let { " [${it.name}]" } ?: ""
 
         val wasMidBoss = state.pendingPostCombatNode?.type == NodeType.MID_BOSS
         if (wasMidBoss) {
@@ -558,7 +765,7 @@ class GameViewModel(
             }
         } else {
             _uiState.update { it.copy(pendingPostCombatNode = null) }
-            persistAndShowMap(updatedRun, "Đã thêm ${offer.card.name} [${offer.attachedItem.name}] vào bộ bài.")
+            persistAndShowMap(updatedRun, "Đã thêm ${offer.card.name}$itemSuffix vào bộ bài.")
         }
     }
 
@@ -633,16 +840,17 @@ class GameViewModel(
         val offer = state.shopCards.getOrNull(index) ?: return
         if (offer.purchased || run.gold < offer.goldCost) return
 
-        val updatedDeck = addCardWithItemToDeck(run.runDeck, offer.card.id, offer.attachedItem.id)
+        val updatedDeck = addCardWithItemToDeck(run.runDeck, offer.card.id, offer.attachedItem?.id)
         val updatedRun = run.copy(gold = run.gold - offer.goldCost, runDeck = updatedDeck)
         val updatedOffers = state.shopCards.mapIndexed { idx, item ->
             if (idx == index) item.copy(purchased = true) else item
         }
+        val itemSuffix = offer.attachedItem?.let { " [${it.name}]" } ?: ""
         _uiState.update {
             it.copy(
                 activeRun = updatedRun,
                 shopCards = updatedOffers,
-                bannerMessage = "Đã mua ${offer.card.name} [${offer.attachedItem.name}]!"
+                bannerMessage = "Đã mua ${offer.card.name}$itemSuffix!"
             )
         }
     }
@@ -663,6 +871,13 @@ class GameViewModel(
         val offer = state.shopItems.getOrNull(idx) ?: return
         val run = state.activeRun ?: return
         if (offer.purchased || run.gold < offer.goldCost) return
+        val targetCard = CardCatalog.findCardOrNull(cardId) ?: return
+        if (!isItemCompatibleWithCard(offer.item, targetCard)) {
+            _uiState.update {
+                it.copy(bannerMessage = "${offer.item.name} yêu cầu đơn vị có chi phí gốc phù hợp!")
+            }
+            return
+        }
 
         val updatedDeck = attachItemToCardInDeck(run.runDeck, cardId, offer.item.id)
         val updatedRun = run.copy(gold = run.gold - offer.goldCost, runDeck = updatedDeck)
@@ -741,9 +956,8 @@ class GameViewModel(
         val run = state.activeRun ?: return
         val nodeId = state.activeNodeIdInProgress ?: return
         var deck = run.runDeck
-        pkg.cardIds.forEachIndexed { idx, cardId ->
-            val bonusItem = if (idx == 0) "item_studded_leather" else null
-            deck = addCardWithItemToDeck(deck, cardId, bonusItem)
+        pkg.cardIds.forEach { cardId ->
+            deck = addCardWithItemToDeck(deck, cardId, null)
         }
         val updated = run.copy(runDeck = deck)
         completeNodeAndReturnToMap(updated, nodeId, "Đã chiêu mộ ${pkg.title}!")
@@ -754,6 +968,13 @@ class GameViewModel(
         val run = state.activeRun ?: return
         val nodeId = state.activeNodeIdInProgress ?: return
         val item = state.chestOfferedItem ?: return
+        val targetCard = CardCatalog.findCardOrNull(cardId) ?: return
+        if (!isItemCompatibleWithCard(item, targetCard)) {
+            _uiState.update {
+                it.copy(bannerMessage = "${item.name} yêu cầu đơn vị có chi phí gốc phù hợp!")
+            }
+            return
+        }
         val updatedDeck = attachItemToCardInDeck(run.runDeck, cardId, item.id)
         val updated = run.copy(runDeck = updatedDeck)
         completeNodeAndReturnToMap(updated, nodeId, "Đã gắn ${item.name} cho ${CardCatalog.getCard(cardId).name}!")
@@ -771,6 +992,13 @@ class GameViewModel(
         val updatedDeck = attachItemToCardInDeck(run.runDeck, champCardId, item.id)
         val updated = run.copy(runDeck = updatedDeck)
         completeNodeAndReturnToMap(updated, nodeId, "Đã gắn ${item.name} cho ${CardCatalog.getCard(champCardId).name}!")
+    }
+
+    fun skipEmptyItemChest() {
+        val state = _uiState.value
+        val run = state.activeRun ?: return
+        val nodeId = state.activeNodeIdInProgress ?: return
+        completeNodeAndReturnToMap(run, nodeId, "Kho vật phẩm hiện đang trống.")
     }
 
     fun chooseNarrativeOption(optionId: String) {

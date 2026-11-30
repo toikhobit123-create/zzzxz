@@ -13,7 +13,506 @@ object CardCatalog {
         AppLogger.e(TAG, "Invalid or missing $kind ID requested: '$id'")
     }
 
-    val items: List<ItemTemplate> = listOf(
+    val commonMapItems: List<ItemTemplate> = listOf(
+        ItemTemplate(
+            id = "item_common_resplendent_plate_armor",
+            name = "Resplendent Plate Armor",
+            rarity = Rarity.COMMON,
+            category = ItemCategory.STAT_KEYWORD,
+            description = "Nhận +1|+2.",
+            bonusPower = 1,
+            bonusHealth = 2
+        ),
+        ItemTemplate(
+            id = "item_common_chain_vest",
+            name = "Chain Vest",
+            rarity = Rarity.COMMON,
+            category = ItemCategory.STAT_KEYWORD,
+            description = "Nhận Kiên Cường (Tough).",
+            grantedKeyword = Keyword.TOUGH
+        ),
+        ItemTemplate(
+            id = "item_common_consuming_wrath",
+            name = "Consuming Wrath",
+            rarity = Rarity.COMMON,
+            category = ItemCategory.STAT_KEYWORD,
+            description = "Nhận +3|+0, nhưng nhận Cảm Tử (Ephemeral).",
+            bonusPower = 3,
+            grantedKeyword = Keyword.EPHEMERAL
+        ),
+        ItemTemplate(
+            id = "item_common_miraculous_melody",
+            name = "Miraculous Melody",
+            rarity = Rarity.COMMON,
+            category = ItemCategory.STAT_KEYWORD,
+            description = "Hòa Hợp (Attune) (Khi triệu hồi, hồi 1 mana phép).",
+            grantedKeyword = Keyword.ATTUNE
+        ),
+        ItemTemplate(
+            id = "item_common_coralcrush_gauntlets",
+            name = "Coralcrush Gauntlets",
+            rarity = Rarity.COMMON,
+            category = ItemCategory.STAT_KEYWORD,
+            description = "Nhận Áp Đảo (Overwhelm).",
+            grantedKeyword = Keyword.OVERWHELM
+        ),
+        ItemTemplate(
+            id = "item_common_frost_spikes",
+            name = "Frost Spikes",
+            rarity = Rarity.COMMON,
+            category = ItemCategory.TRIGGER,
+            description = "Khi triệu hồi: Gây Đóng Băng (Frostbite) lên kẻ địch mạnh nhất.",
+            onSummonFrostbiteStrongest = true
+        ),
+        ItemTemplate(
+            id = "item_common_ancient_coin",
+            name = "Ancient Coin",
+            rarity = Rarity.COMMON,
+            category = ItemCategory.ECONOMY,
+            description = "Giảm 1 mana tiêu hao.",
+            costReduction = 1
+        ),
+        ItemTemplate(
+            id = "item_common_locket_iron_solari",
+            name = "Locket of the Iron Solari",
+            rarity = Rarity.COMMON,
+            category = ItemCategory.TRIGGER,
+            description = "Khi triệu hồi: Ban cho tôi Lá Chắn (Barrier) trong vòng này.",
+            onSummonBarrier = true
+        ),
+        ItemTemplate(
+            id = "item_common_serrated_dirk",
+            name = "Serrated Dirk",
+            rarity = Rarity.COMMON,
+            category = ItemCategory.STAT_KEYWORD,
+            description = "Nhận Thách Đấu (Challenger).",
+            grantedKeyword = Keyword.CHALLENGER
+        ),
+        ItemTemplate(
+            id = "item_common_skirmishers_sabre",
+            name = "Skirmisher's Sabre",
+            rarity = Rarity.COMMON,
+            category = ItemCategory.STAT_KEYWORD,
+            description = "Nhận Tấn Công Nhanh (Quick Attack).",
+            grantedKeyword = Keyword.QUICK_ATTACK
+        ),
+        ItemTemplate(
+            id = "item_common_greatclub",
+            name = "Greatclub",
+            rarity = Rarity.COMMON,
+            category = ItemCategory.STAT_KEYWORD,
+            description = "Nhận +2|+0.",
+            bonusPower = 2
+        ),
+        ItemTemplate(
+            id = "item_common_giants_belt",
+            name = "Giant's Belt",
+            rarity = Rarity.COMMON,
+            category = ItemCategory.STAT_KEYWORD,
+            description = "Nhận +0|+2.",
+            bonusHealth = 2
+        ),
+        ItemTemplate(
+            id = "item_common_faes_favor",
+            name = "Fae's Favor",
+            rarity = Rarity.COMMON,
+            category = ItemCategory.STAT_KEYWORD,
+            description = "Nhận Tiên Linh (Fae) và Định Mệnh (Fated).",
+            grantedKeyword = Keyword.FATED,
+            grantedSubtype = "FAE"
+        ),
+        ItemTemplate(
+            id = "item_common_dragon_leather",
+            name = "Dragon Leather",
+            rarity = Rarity.COMMON,
+            category = ItemCategory.STAT_KEYWORD,
+            description = "Nhận +1|+1 và Cuồng Nộ (Fury).",
+            bonusPower = 1,
+            bonusHealth = 1,
+            grantedKeyword = Keyword.FURY
+        ),
+        ItemTemplate(
+            id = "item_common_philosophers_stone",
+            name = "Philosopher's Stone",
+            rarity = Rarity.COMMON,
+            category = ItemCategory.TRIGGER,
+            description = "Khi triệu hồi: Rút 1 lá bài.",
+            onSummonDrawOne = true
+        ),
+        ItemTemplate(
+            id = "item_common_pickaxe",
+            name = "Pickaxe",
+            rarity = Rarity.COMMON,
+            category = ItemCategory.STAT_KEYWORD,
+            description = "Nhận +2|+0.",
+            bonusPower = 2
+        ),
+        ItemTemplate(
+            id = "item_common_golden_pan",
+            name = "Golden Pan",
+            rarity = Rarity.COMMON,
+            category = ItemCategory.TRIGGER,
+            description = "Khi triệu hồi: Triệu hồi 1 Poro (1 tiêu hao) ngẫu nhiên ở sân.",
+            onSummonRandomOneCostPoro = true
+        ),
+        ItemTemplate(
+            id = "item_common_speed_wraps",
+            name = "Speed Wraps",
+            rarity = Rarity.COMMON,
+            category = ItemCategory.TRIGGER,
+            description = "Đánh ra ở tốc độ Siêu Tốc (cho phép tấn công ngay khi được triệu hồi).",
+            playAtBurstSpeed = true
+        ),
+        ItemTemplate(
+            id = "item_common_studded_leather",
+            name = "Studded Leather",
+            rarity = Rarity.COMMON,
+            category = ItemCategory.STAT_KEYWORD,
+            description = "Nhận +1|+1.",
+            bonusPower = 1,
+            bonusHealth = 1
+        )
+    )
+
+    val epicMapItems: List<ItemTemplate> = listOf(
+        ItemTemplate(
+            id = "item_epic_focusing_crystal",
+            name = "Pha Lê Tụ Điểm",
+            rarity = Rarity.EPIC,
+            category = ItemCategory.TRIGGER,
+            description = "Mỗi khi bạn sử dụng một bài phép, tôi nhận +1|+1.",
+            onSpellPlayedSelfBuff = 1
+        ),
+        ItemTemplate(
+            id = "item_epic_trinity_force",
+            name = "Tam Luyện Kiếm",
+            rarity = Rarity.EPIC,
+            category = ItemCategory.STAT_KEYWORD,
+            description = "+3|+3, Áp Đảo, Tấn Công Nhanh (Đột Kích), Thách Đấu.",
+            bonusPower = 3,
+            bonusHealth = 3,
+            grantedKeywords = setOf(Keyword.OVERWHELM, Keyword.QUICK_ATTACK, Keyword.CHALLENGER)
+        ),
+        ItemTemplate(
+            id = "item_epic_hunters_machete",
+            name = "Hunter's Machete",
+            rarity = Rarity.EPIC,
+            category = ItemCategory.STAT_KEYWORD,
+            description = "Trinh Sát (Khi chỉ có các đơn vị Trinh Sát tấn công lần đầu mỗi vòng, không mất Lượt Tấn Công; phòng thủ không kích hoạt).",
+            grantedKeyword = Keyword.SCOUT
+        ),
+        ItemTemplate(
+            id = "item_epic_titans_axe",
+            name = "Rìu Titan",
+            rarity = Rarity.EPIC,
+            category = ItemCategory.STAT_KEYWORD,
+            description = "Nhận +3|+3.",
+            bonusPower = 3,
+            bonusHealth = 3
+        ),
+        ItemTemplate(
+            id = "item_epic_black_cleaver",
+            name = "Black Cleaver",
+            rarity = Rarity.EPIC,
+            category = ItemCategory.TRIGGER,
+            description = "Khi triệu hồi: Nhân đôi Sức Mạnh và Máu của tôi.",
+            doubleStatsOnSummon = true
+        ),
+        ItemTemplate(
+            id = "item_epic_poro_fluft",
+            name = "Bầy Poro",
+            rarity = Rarity.EPIC,
+            category = ItemCategory.STAT_KEYWORD,
+            description = "Chi phí thành 1, chỉ số cơ bản biến thành 1|1 và thuộc nhóm Poro.",
+            overrideCostToOne = true,
+            setStatsToOneOne = true,
+            grantedSubtype = "PORO"
+        ),
+        ItemTemplate(
+            id = "item_epic_zhonyas_blessing",
+            name = "Zhonya's Blessing",
+            rarity = Rarity.EPIC,
+            category = ItemCategory.TRIGGER,
+            description = "Tôi không thể nhận sát thương hoặc bị tiêu diệt (yêu cầu quân cờ có chi phí gốc từ 8 trở lên).",
+            cannotTakeDamageOrDie = true,
+            minBaseCost = 8
+        ),
+        ItemTemplate(
+            id = "item_epic_true_reflection",
+            name = "True Reflection",
+            rarity = Rarity.EPIC,
+            category = ItemCategory.TRIGGER,
+            description = "Xuất Trận: Triệu hồi 1 bản sao hoàn chỉnh của tôi.",
+            onPlayExactCopy = true
+        ),
+        ItemTemplate(
+            id = "item_epic_heavy_hands",
+            name = "Trọng Quyền",
+            rarity = Rarity.EPIC,
+            category = ItemCategory.STAT_KEYWORD,
+            description = "Nhận Song Kích (Tấn Công Kép).",
+            grantedKeyword = Keyword.DOUBLE_ATTACK
+        ),
+        ItemTemplate(
+            id = "item_epic_mana_deposit",
+            name = "Mana Deposit",
+            rarity = Rarity.EPIC,
+            category = ItemCategory.ECONOMY,
+            description = "Khi triệu hồi: Hồi lại số Năng Lượng bằng với chi phí của tôi.",
+            refillCostManaOnSummon = true
+        ),
+        ItemTemplate(
+            id = "item_epic_ninja_tabi",
+            name = "Giày Ninja",
+            rarity = Rarity.EPIC,
+            category = ItemCategory.STAT_KEYWORD,
+            description = "Nhận Huyền Ảo (Elusive).",
+            grantedKeyword = Keyword.ELUSIVE
+        ),
+        ItemTemplate(
+            id = "item_epic_iceborn_gauntlet",
+            name = "Găng Tay Băng Giá",
+            rarity = Rarity.EPIC,
+            category = ItemCategory.TRIGGER,
+            description = "Khi triệu hồi: Bắt giữ kẻ địch mạnh nhất.",
+            onSummonCaptureStrongest = true
+        ),
+        ItemTemplate(
+            id = "item_epic_reckoners_mark",
+            name = "Dấu Ấn Kẻ Trừng Phạt",
+            rarity = Rarity.EPIC,
+            category = ItemCategory.TRIGGER,
+            description = "+2|+2. Xuất Trận: Tôi và kẻ địch mạnh nhất tấn công lẫn nhau.",
+            bonusPower = 2,
+            bonusHealth = 2,
+            onPlayStrikeStrongestEnemyMutual = true
+        ),
+        ItemTemplate(
+            id = "item_epic_rally_banner",
+            name = "Rally Banner",
+            rarity = Rarity.EPIC,
+            category = ItemCategory.TRIGGER,
+            description = "Trăn Trối: Khi tôi chết, cấp thêm 1 Lượt Tấn Công cho bạn.",
+            onLastBreathRally = true
+        )
+    )
+
+    val rareMapItems: List<ItemTemplate> = listOf(
+        ItemTemplate(
+            id = "item_golden_spatula",
+            name = "Xẻng Vàng",
+            rarity = Rarity.RARE,
+            category = ItemCategory.TRIGGER,
+            description = "Khi triệu hồi: Ban cho các đồng minh khác có cùng nhóm bài phụ (tộc/hệ) với tôi +2|+2.",
+            goldenSpatulaTribeBuff = true
+        ),
+        ItemTemplate(
+            id = "item_infinity_edge",
+            name = "Vô Cực Kiếm",
+            rarity = Rarity.RARE,
+            category = ItemCategory.STAT_KEYWORD,
+            description = "+2|+0, Áp Đảo. Khi triệu hồi, có 50% tỉ lệ nhân đôi bùa lợi này (thành +4|+0).",
+            bonusPower = 2,
+            grantedKeyword = Keyword.OVERWHELM,
+            doubleBuffChanceOnSummon = true
+        ),
+        ItemTemplate(
+            id = "item_crystal_carrier",
+            name = "Người Mang Pha Lê",
+            rarity = Rarity.RARE,
+            category = ItemCategory.ECONOMY,
+            description = "Đầu Vòng: Nhận thêm 1 viên năng lượng trong vòng này (khi đang có mặt trên sân).",
+            roundStartManaOnBoard = 1
+        ),
+        ItemTemplate(
+            id = "item_mariners_ruse",
+            name = "Mưu Kế Thủy Thủ",
+            rarity = Rarity.RARE,
+            category = ItemCategory.STAT_KEYWORD,
+            description = "+1|+1, Ẩn Nấp, và tôi thuộc nhóm Ẩn Nấp.",
+            bonusPower = 1,
+            bonusHealth = 1,
+            grantedKeyword = Keyword.LURK,
+            grantedSubtype = "LURKER"
+        ),
+        ItemTemplate(
+            id = "item_spider_fang",
+            name = "Nanh Nhện",
+            rarity = Rarity.RARE,
+            category = ItemCategory.STAT_KEYWORD,
+            description = "+1|+1, Khiếp Sợ, và tôi thuộc nhóm Nhện.",
+            bonusPower = 1,
+            bonusHealth = 1,
+            grantedKeyword = Keyword.FEARSOME,
+            grantedSubtype = "SPIDER"
+        ),
+        ItemTemplate(
+            id = "item_diving_helmet",
+            name = "Mũ Lặn",
+            rarity = Rarity.RARE,
+            category = ItemCategory.STAT_KEYWORD,
+            description = "Biển Sâu, và tôi thuộc nhóm Quái Vật Biển.",
+            grantedKeyword = Keyword.DEEP,
+            grantedSubtype = "SEA_MONSTER"
+        ),
+        ItemTemplate(
+            id = "item_nomads_medallion_rare",
+            name = "Huy Chương Du Mục",
+            rarity = Rarity.RARE,
+            category = ItemCategory.ECONOMY,
+            description = "Giảm 2 tiêu hao.",
+            costReduction = 2
+        ),
+        ItemTemplate(
+            id = "item_dragon_tooth",
+            name = "Nanh Rồng",
+            rarity = Rarity.RARE,
+            category = ItemCategory.STAT_KEYWORD,
+            description = "+1|+1, Cuồng Nộ, và tôi thuộc nhóm Rồng.",
+            bonusPower = 1,
+            bonusHealth = 1,
+            grantedKeyword = Keyword.FURY,
+            grantedSubtype = "DRAGON"
+        ),
+        ItemTemplate(
+            id = "item_colossal_phage",
+            name = "Đại Thực Bào",
+            rarity = Rarity.RARE,
+            category = ItemCategory.STAT_KEYWORD,
+            description = "+3|+3.",
+            bonusPower = 3,
+            bonusHealth = 3
+        ),
+        ItemTemplate(
+            id = "item_hearty_rations",
+            name = "Khẩu Phần Thịnh Soạn",
+            rarity = Rarity.RARE,
+            category = ItemCategory.STAT_KEYWORD,
+            description = "Hồi Phục.",
+            grantedKeyword = Keyword.REGENERATION
+        ),
+        ItemTemplate(
+            id = "item_elite_crest",
+            name = "Huy Hiệu Tinh Nhuệ",
+            rarity = Rarity.RARE,
+            category = ItemCategory.STAT_KEYWORD,
+            description = "+1|+1, Kiên Cường, và tôi thuộc nhóm Tinh Nhuệ.",
+            bonusPower = 1,
+            bonusHealth = 1,
+            grantedKeyword = Keyword.TOUGH,
+            grantedSubtype = "ELITE"
+        ),
+        ItemTemplate(
+            id = "item_flashbomb_satchel",
+            name = "Túi Bom Mù",
+            rarity = Rarity.RARE,
+            category = ItemCategory.TRIGGER,
+            description = "Khi triệu hồi: Gài 4 Bẫy Bom Mù vào 8 lá trên cùng của bộ bài đối thủ.",
+            plantFlashbombsTop8OnSummon = 4
+        ),
+        ItemTemplate(
+            id = "item_dragons_claws",
+            name = "Vuốt Rồng",
+            rarity = Rarity.RARE,
+            category = ItemCategory.STAT_KEYWORD,
+            description = "Khiên Phép, Hồi Phục.",
+            grantedKeywords = setOf(Keyword.SPELLSHIELD, Keyword.REGENERATION)
+        ),
+        ItemTemplate(
+            id = "item_shadow_totem_rare",
+            name = "Vật Tổ Bóng Đêm",
+            rarity = Rarity.RARE,
+            category = ItemCategory.TRIGGER,
+            description = "Xuất Trận: Triệu hồi 1 bản sao Tạm Bợ của tôi.",
+            onPlayEphemeralCopy = true
+        ),
+        ItemTemplate(
+            id = "item_dragon_egg",
+            name = "Trứng Rồng",
+            rarity = Rarity.RARE,
+            category = ItemCategory.TRIGGER,
+            description = "Xuất Trận: Triệu hồi ngẫu nhiên 1 bài quân Rồng có tiêu hao cơ bản bằng hoặc thấp hơn tiêu hao cơ bản của tôi.",
+            onPlaySummonRandomDragon = true
+        ),
+        ItemTemplate(
+            id = "item_special_delivery",
+            name = "Chuyển Phát Đặc Biệt",
+            rarity = Rarity.RARE,
+            category = ItemCategory.TRIGGER,
+            description = "Tấn Công: Gài 5 Nấm Độc ngẫu nhiên vào bộ bài đối thủ.",
+            onAttackPlantPuffcaps = 5
+        ),
+        ItemTemplate(
+            id = "item_excavated_explosives",
+            name = "Thuốc Nổ Khai Quật",
+            rarity = Rarity.RARE,
+            category = ItemCategory.TRIGGER,
+            description = "Khi bạn đánh ra 1 lá bài, cho tôi +1|+1 trong vòng này.",
+            onCardPlayedTempBuff = true
+        ),
+        ItemTemplate(
+            id = "item_sea_command",
+            name = "Mệnh Lệnh Biển Cả",
+            rarity = Rarity.RARE,
+            category = ItemCategory.TRIGGER,
+            description = "Hòa Hợp. Khi triệu hồi: Sinh Sản một lượng bằng tiêu hao của tôi.",
+            grantedKeyword = Keyword.ATTUNE,
+            spawnCostOnSummon = true
+        ),
+        ItemTemplate(
+            id = "item_quickstrike_blade",
+            name = "Lưỡi Kiếm Tốc Chiến",
+            rarity = Rarity.RARE,
+            category = ItemCategory.TRIGGER,
+            description = "Xuất Trận: Tôi lập tức phát động 1 đòn tấn công miễn phí.",
+            onPlayFreeAttack = true
+        ),
+        ItemTemplate(
+            id = "item_fiery_spirit",
+            name = "Linh Hồn Rực Lửa",
+            rarity = Rarity.RARE,
+            category = ItemCategory.TRIGGER,
+            description = "Xuất Trận: Kích hoạt ngẫu nhiên 2 Phúc Lành Rồng lên bản thân tôi.",
+            onPlayDragonBoons = 2
+        ),
+        ItemTemplate(
+            id = "item_savage_shield",
+            name = "Khiên Hoang Dã",
+            rarity = Rarity.RARE,
+            category = ItemCategory.STAT_KEYWORD,
+            description = "+1|+3.",
+            bonusPower = 1,
+            bonusHealth = 3
+        ),
+        ItemTemplate(
+            id = "item_vampiric_scepter_rare",
+            name = "Quyền Trượng Hút Huyết",
+            rarity = Rarity.RARE,
+            category = ItemCategory.STAT_KEYWORD,
+            description = "Hút Máu.",
+            grantedKeyword = Keyword.LIFESTEAL
+        ),
+        ItemTemplate(
+            id = "item_titanic_growth",
+            name = "Khổng Lồ Hóa",
+            rarity = Rarity.RARE,
+            category = ItemCategory.TRIGGER,
+            description = "Khi triệu hồi: Nâng chỉ số cơ bản của tôi lên 8|8.",
+            setBaseStatsToEightOnSummon = true
+        ),
+        ItemTemplate(
+            id = "item_radiant_plate_armor",
+            name = "Giáp Thép Rực Rỡ",
+            rarity = Rarity.RARE,
+            category = ItemCategory.STAT_KEYWORD,
+            description = "+3|+3, nhưng tăng 1 tiêu hao.",
+            bonusPower = 3,
+            bonusHealth = 3,
+            costReduction = -1
+        )
+    )
+
+    private val legacyItems: List<ItemTemplate> = listOf(
         ItemTemplate(
             id = "item_studded_leather",
             name = "Giáp Da Nạm Đinh",
@@ -217,6 +716,20 @@ object CardCatalog {
         )
     )
 
+    val items: List<ItemTemplate> = (commonMapItems + rareMapItems + epicMapItems + legacyItems).distinctBy { it.id }
+
+    /**
+     * Pool vật phẩm có thể nhận/mua trong map (Rương vật phẩm, Cửa hàng, Chọn bài tiếp viện).
+     * Bao gồm 19 vật phẩm bậc Thường, 24 vật phẩm bậc Hiếm và 14 vật phẩm bậc Sử Thi.
+     */
+    val mapItems: List<ItemTemplate> = commonMapItems + rareMapItems + epicMapItems
+
+    val mapChampionChestItemIds: List<String> = listOf(
+        "item_dragons_claws",
+        "item_quickstrike_blade",
+        "item_colossal_phage"
+    )
+
     val relics: List<RelicTemplate>
         get() = RelicCatalog.all
 
@@ -259,7 +772,7 @@ object CardCatalog {
             cost = 5, basePower = 5, baseHealth = 5, keywords = setOf(Keyword.REGENERATION),
             isChampion = true, levelUpRequirementText = "Ra đòn 2 lần",
             description = "Hồi Phục. Thăng Cấp: Đầu Vòng Đấu: Tập Hợp!",
-            levelUpPowerBonus = 1, levelUpHealthBonus = 1
+            levelUpPowerBonus = 1, levelUpHealthBonus = 1, subtype = "ELITE"
         ),
         CardTemplate(
             id = "card_ashe", name = "Ashe", region = Region.FRELJORD, type = CardType.CHAMPION,
@@ -328,7 +841,7 @@ object CardCatalog {
         CardTemplate(
             id = "card_cithria", name = "Cithria Xứ Cloudfield", region = Region.DEMACIA, type = CardType.UNIT,
             cost = 1, basePower = 2, baseHealth = 2, keywords = setOf(Keyword.TOUGH),
-            description = "Kiên Cường. Hộ vệ tiên phong đáng tin cậy."
+            description = "Kiên Cường. Hộ vệ tiên phong đáng tin cậy.", subtype = "ELITE"
         ),
         CardTemplate(
             id = "card_brightsteel_protector", name = "Hộ Vệ Thép Sáng", region = Region.DEMACIA, type = CardType.UNIT,
@@ -340,7 +853,8 @@ object CardCatalog {
                 targetCount = 1,
                 allowFewerTargets = true,
                 scope = EffectScope.SINGLE_TARGET
-            )
+            ),
+            subtype = "ELITE"
         ),
         CardTemplate(
             id = "card_laurent_protege", name = "Kiếm Sư Laurent", region = Region.DEMACIA, type = CardType.UNIT,
@@ -866,18 +1380,21 @@ object CardCatalog {
             id = "card_vanguard_defender", name = "Binh Tiên Phong", region = Region.DEMACIA, type = CardType.UNIT,
             cost = 3, basePower = 2, baseHealth = 2, keywords = setOf(Keyword.CHALLENGER),
             description = "Thách Đấu. Khi đồng minh khác được triệu hồi, ban cho ta +1|+1.",
+            subtype = "ELITE",
             isCollectibleReward = false, rarity = Rarity.COMMON
         ),
         CardTemplate(
             id = "card_frenzied_skitterer", name = "Nhện Điên Cuồng", region = Region.SHADOW_ISLES, type = CardType.UNIT,
             cost = 3, basePower = 3, baseHealth = 3, keywords = setOf(Keyword.FEARSOME),
             description = "Đáng Sợ. Xuất Trận: Ban +1|+0 cho các Nhện đồng minh khác và giảm -1|-0 kẻ địch trong vòng này.",
+            subtype = "SPIDER",
             isCollectibleReward = false, rarity = Rarity.RARE
         ),
         CardTemplate(
             id = "card_arachnoid_horror", name = "Nhện Đáng Sợ", region = Region.SHADOW_ISLES, type = CardType.UNIT,
             cost = 2, basePower = 3, baseHealth = 2, keywords = setOf(Keyword.FEARSOME),
             description = "Đáng Sợ.",
+            subtype = "SPIDER",
             isCollectibleReward = false, rarity = Rarity.COMMON
         ),
         CardTemplate(
@@ -897,6 +1414,7 @@ object CardCatalog {
             id = "card_skittering_recluse", name = "Quái Thú Chết Chóc", region = Region.SHADOW_ISLES, type = CardType.UNIT,
             cost = 3, basePower = 2, baseHealth = 2, keywords = setOf(Keyword.FEARSOME),
             description = "Đáng Sợ. Xuất Trận (Kỹ Năng): Gây 1 sát thương lên tất cả kẻ địch và Nhà Chính địch.",
+            subtype = "SPIDER",
             isCollectibleReward = false, rarity = Rarity.RARE
         ),
         CardTemplate(
@@ -1070,6 +1588,7 @@ object CardCatalog {
             id = "card_spiderling", name = "Nhện", region = Region.SHADOW_ISLES, type = CardType.UNIT,
             cost = 1, basePower = 1, baseHealth = 1, keywords = emptySet(),
             description = "Nhện con Quần Đảo Bóng Đêm.",
+            subtype = "SPIDER",
             isCollectibleReward = false, rarity = Rarity.COMMON
         ),
         CardTemplate(
@@ -1224,7 +1743,7 @@ object CardCatalog {
             id = "card_cythria_the_bold", name = "Cithria Hùng Mạnh", region = Region.DEMACIA, type = CardType.UNIT,
             cost = 6, basePower = 6, baseHealth = 6, keywords = setOf(Keyword.FEARSOME),
             description = "Đáng Sợ. Khi tấn công, ban +1|+1 và Đáng Sợ cho đồng minh khác.",
-            rarity = Rarity.EPIC
+            subtype = "ELITE", rarity = Rarity.EPIC
         ),
         CardTemplate(
             id = "card_scarmother_vrynna", name = "Vrynna Mẹ Sẹo", region = Region.FRELJORD, type = CardType.UNIT,
@@ -1466,6 +1985,42 @@ object CardCatalog {
             cost = 4, basePower = 6, baseHealth = 5, keywords = emptySet(),
             description = "Cướp Bóc: Hồi 3 máu cho đồng minh và Nhà Chính, sau đó Tập Hợp.",
             rarity = Rarity.RARE
+        ),
+        // --- TOKEN SINH SẢN & BÀI QUÂN RỒNG CHO VẬT PHẨM HIẾM ---
+        CardTemplate(
+            id = "card_tentacle", name = "Xúc Tu", region = Region.BILGEWATER, type = CardType.UNIT,
+            cost = 1, basePower = 1, baseHealth = 1, keywords = emptySet(),
+            description = "Xúc Tu được tạo ra từ cơ chế Sinh Sản.",
+            subtype = "TENTACLE",
+            isCollectibleReward = false, rarity = Rarity.COMMON
+        ),
+        CardTemplate(
+            id = "card_dragon_chow", name = "Mồi Của Rồng", region = Region.TARGON, type = CardType.UNIT,
+            cost = 1, basePower = 0, baseHealth = 3, keywords = emptySet(),
+            description = "Sinh vật nhỏ thuộc họ Rồng.",
+            isDragon = true,
+            isCollectibleReward = false, rarity = Rarity.COMMON
+        ),
+        CardTemplate(
+            id = "card_hatchling_dragon", name = "Rồng Con", region = Region.DEMACIA, type = CardType.UNIT,
+            cost = 2, basePower = 2, baseHealth = 2, keywords = setOf(Keyword.FURY),
+            description = "Cuồng Nộ.",
+            isDragon = true,
+            isCollectibleReward = false, rarity = Rarity.COMMON
+        ),
+        CardTemplate(
+            id = "card_wounded_whiteflame", name = "Bạch Viêm Long", region = Region.TARGON, type = CardType.UNIT,
+            cost = 3, basePower = 2, baseHealth = 4, keywords = setOf(Keyword.FURY, Keyword.FATED),
+            description = "Cuồng Nộ, Định Mệnh.",
+            isDragon = true,
+            isCollectibleReward = false, rarity = Rarity.RARE
+        ),
+        CardTemplate(
+            id = "card_shrieking_dragon", name = "Rồng Hét Gió", region = Region.DEMACIA, type = CardType.UNIT,
+            cost = 5, basePower = 4, baseHealth = 5, keywords = setOf(Keyword.FURY, Keyword.CHALLENGER),
+            description = "Cuồng Nộ, Thách Đấu.",
+            isDragon = true,
+            isCollectibleReward = false, rarity = Rarity.RARE
         )
     ).associateBy { it.id }
 

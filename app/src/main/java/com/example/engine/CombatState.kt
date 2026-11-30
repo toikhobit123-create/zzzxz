@@ -179,6 +179,7 @@ data class CombatState(
     val enemySummonedThisRound: Boolean = false,
     val playerChampionCostReductionEverywhere: Int = 0,
     val enemyDeckTrapsCount: Int = 0,
+    val enemyTopDeckFlashbombs: List<Int> = emptyList(),
     val playerSlainCount: Int = 0,
     val leveledUpPlayerChampionIds: Set<String> = emptySet(),
     val leveledUpEnemyChampionIds: Set<String> = emptySet(),

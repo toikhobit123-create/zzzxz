@@ -604,6 +604,7 @@ internal fun BoxScope.TargetingAndDragOverlays(
     unitTileHeight: Dp,
     combatTileWidth: Dp = unitTileWidth * 2.15f,
     combatTileHeight: Dp = unitTileHeight * 1.06f,
+    dragExpandThresholdY: Dp = 260.dp,
     descFontSize: TextUnit,
     statFontSize: TextUnit,
     onConfirmSingleTarget: (HandCardInstance, String) -> Unit,
@@ -848,21 +849,25 @@ internal fun BoxScope.TargetingAndDragOverlays(
             }
             is ActiveDragState.BenchUnitDrag -> {
                 val unit = currentDrag.unit
+                val isOverField = localOffset.y < with(androidx.compose.ui.platform.LocalDensity.current) { dragExpandThresholdY.toPx() }
+                val previewW = if (isOverField) combatTileWidth else unitTileWidth * 1.08f
+                val previewH = if (isOverField) combatTileHeight else unitTileHeight * 1.08f
                 Box(
                     modifier = Modifier
                         .zIndex(95f)
                         .offset {
                             IntOffset(
-                                (localOffset.x - unitTileWidth.toPx() / 2f).roundToInt(),
-                                (localOffset.y - unitTileHeight.toPx() * 0.65f).roundToInt()
+                                (localOffset.x - previewW.toPx() / 2f).roundToInt(),
+                                (localOffset.y - previewH.toPx() * 0.65f).roundToInt()
                             )
                         }
                 ) {
                     UnitToken(
                         unit = unit,
                         isSelected = true,
-                        tileWidth = unitTileWidth * 1.08f,
-                        tileHeight = unitTileHeight * 1.08f,
+                        isCombatExpanded = isOverField,
+                        tileWidth = previewW,
+                        tileHeight = previewH,
                         statFontSize = statFontSize,
                         onClick = {}
                     )

@@ -248,6 +248,13 @@ internal object CombatResolutionEngine {
             if (atk.template.id == "card_tahm_kench" && atk.isLeveledUp && !atk.isSilenced) {
                 s = resolveTahmKenchObliterateAndRelease(s, atk.instanceId, releaseAllies = true, logs = logs)
             }
+            if (!atk.isSilenced) {
+                val attackPuffcaps = atk.attachedItems.sumOf { it.onAttackPlantPuffcaps }
+                if (attackPuffcaps > 0) {
+                    s = s.copy(enemyDeckTrapsCount = s.enemyDeckTrapsCount + attackPuffcaps)
+                    logs.add("Chuyển Phát Đặc Biệt (${atk.template.name}): Gài $attackPuffcaps Nấm Độc vào bộ bài đối thủ!")
+                }
+            }
         }
         if (attackers.isNotEmpty() && s.championId == "champ_tryndamere" && s.starLevel >= 2) {
             val allyIndices = s.playerDrawPile.mapIndexedNotNull { idx, c ->
@@ -1265,6 +1272,13 @@ internal object CombatResolutionEngine {
             }
             if (playerIsAttacking && atk.template.id == "card_tahm_kench" && atk.isLeveledUp && !atk.isSilenced) {
                 s = resolveTahmKenchObliterateAndRelease(s, atk.instanceId, releaseAllies = true, logs = logs)
+            }
+            if (playerIsAttacking && !atk.isSilenced) {
+                val attackPuffcaps = atk.attachedItems.sumOf { it.onAttackPlantPuffcaps }
+                if (attackPuffcaps > 0) {
+                    s = s.copy(enemyDeckTrapsCount = s.enemyDeckTrapsCount + attackPuffcaps)
+                    logs.add("Chuyển Phát Đặc Biệt (${atk.template.name}): Gài $attackPuffcaps Nấm Độc vào bộ bài đối thủ!")
+                }
             }
         }
         if (playerIsAttacking && validAttackers.isNotEmpty() && s.championId == "champ_tryndamere" && s.starLevel >= 2) {

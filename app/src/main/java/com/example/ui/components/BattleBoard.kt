@@ -787,7 +787,7 @@ private fun SeamlessIceBattlefieldZone(
                                         .background(
                                             Brush.verticalGradient(
                                                 colors = listOf(
-                                                    LegendaryAmber.copy(alpha = 0.24f),
+                                                    LegendaryAmber.copy(alpha = 0.26f),
                                                     HextechGoldBright.copy(alpha = 0.14f)
                                                 )
                                             )
@@ -799,8 +799,16 @@ private fun SeamlessIceBattlefieldZone(
                                             ),
                                             shape = RoundedCornerShape(9.dp)
                                         )
-                                        .testTag("empty_attack_slot")
-                                )
+                                        .testTag("empty_attack_slot"),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.SportsKabaddi,
+                                        contentDescription = "Ô Tấn Công Trống",
+                                        tint = HextechGoldBright.copy(alpha = 0.55f),
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
                             }
                         }
                     }

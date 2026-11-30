@@ -1869,7 +1869,8 @@ private fun StarterDeckPreviewDialog(
                 items(champion.baseDeck, key = { it.cardId }) { entry ->
                     val card: CardTemplate = CardCatalog.getCard(entry.cardId)
                     val attachedItems: List<ItemTemplate> = entry.attachedItemIds.mapNotNull { CardCatalog.findItemOrNull(it) }
-                    val effectiveCost = maxOf(0, card.cost - attachedItems.sumOf { it.costReduction })
+                    val baseCost = if (attachedItems.any { it.overrideCostToOne }) 1 else card.cost
+                    val effectiveCost = maxOf(0, baseCost - attachedItems.sumOf { it.costReduction })
 
                     Surface(
                         shape = RoundedCornerShape(6.dp),

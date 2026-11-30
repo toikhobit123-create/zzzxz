@@ -556,7 +556,7 @@ internal object PowerResolver {
             !newTemplate.keywords.contains(Keyword.DAYBREAK) &&
             state.activePowers.any { it.id == "P0699" } &&
             !(state.championId == "champ_garen" && state.starLevel >= 4) &&
-            existing.attachedItems.none { it.grantedKeyword == Keyword.TOUGH } &&
+            existing.attachedItems.none { it.allGrantedKeywords.contains(Keyword.TOUGH) } &&
             (existing.equippedGear?.keywords?.contains(Keyword.TOUGH) != true) &&
             existing.supportKeyword != Keyword.TOUGH
 
@@ -747,6 +747,29 @@ internal object PowerResolver {
         logs: MutableList<String>
     ): CombatState {
         var s = state
+
+        if (card.template.type == CardType.SPELL) {
+            var crystalBuffed = 0
+            val updatedBoard = s.playerBoard.map { u ->
+                val crystalGain = if (!u.isSilenced && u.template.type != CardType.LANDMARK) {
+                    u.attachedItems.sumOf { it.onSpellPlayedSelfBuff }
+                } else 0
+                if (crystalGain > 0) {
+                    crystalBuffed += 1
+                    RoundEngine.applyPluckyPoroEmpowerment(
+                        u.copy(
+                            power = u.power + crystalGain,
+                            health = u.health + crystalGain,
+                            maxHealth = u.maxHealth + crystalGain
+                        )
+                    )
+                } else u
+            }
+            if (crystalBuffed > 0) {
+                s = s.copy(playerBoard = updatedBoard)
+                logs.add("Pha Lê Tụ Điểm ban +1|+1 cho $crystalBuffed đơn vị khi bạn dùng phép!")
+            }
+        }
 
         // P1006: Năng Lượng Tái Tạo - Lần đầu dùng bài phép >= 6 tiêu hao mỗi vòng, hồi lại Năng Lượng
         if (card.template.type == CardType.SPELL &&

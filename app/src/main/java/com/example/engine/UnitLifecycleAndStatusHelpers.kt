@@ -75,6 +75,11 @@ internal fun removeUnit(
     if (idx < 0) return s
     val target = board[idx]
 
+    if (!target.isSilenced && target.attachedItems.any { it.cannotTakeDamageOrDie }) {
+        logs.add("Phước Lành Zhonya: ${target.template.name} không thể bị tiêu diệt!")
+        return s
+    }
+
     val lastBreathRally = !target.isSilenced && target.attachedItems.any { it.onLastBreathRally }
 
     // Tryndamere Lv1: Xuống <= 0 HP -> Lập tức lên Lv2 (9|9, Áp Đảo, Kiên Cường, Đáng Sợ) thay vì hy sinh!

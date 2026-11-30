@@ -165,6 +165,11 @@ internal fun damageUnitWithResult(
         return next to 0
     }
 
+    if (!target.isSilenced && target.attachedItems.any { it.cannotTakeDamageOrDie }) {
+        logs.add("Phước Lành Zhonya: ${target.template.name} không thể nhận sát thương!")
+        return state to 0
+    }
+
     if (target.hasBarrier) {
         val updated = board.map {
             if (it.instanceId == unitId) it.copy(hasBarrier = false) else it

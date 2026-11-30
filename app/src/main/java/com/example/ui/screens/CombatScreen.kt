@@ -1041,11 +1041,11 @@ fun CombatScreen(
         val statFontSize = (maxHeight.value * 0.028f).coerceIn(12f, 17f).sp
 
         // Authentic LoR mobile board proportions:
-        // - Bench: ~5.8%W x 17.0%H (3:4 portrait, width/height = 0.76), anchored near bottom (~Y: 78.2% - 95.2%)
+        // - Bench: ~5.8%W x 17.0%H (3:4 portrait, width/height = 0.76), anchored near bottom (~Y: 78.3% - 95.2%)
         // - Combat (attack/block): expands ~2.2x horizontally (~12.8%W x 18.0%H, 16:10 landscape, width/height = 1.58)
-        val boardTopPct = 4.8f
-        val boardBottomPct = 4.8f
-        val estBoardHeight = (maxHeight - safeTop - safeBottom - vh(boardTopPct + boardBottomPct)).coerceAtLeast(180.dp)
+        val boardTopInset = maxOf(safeTop * 0.25f, vh(4.4f))
+        val boardBottomInset = maxOf(safeBottom * 0.25f, vh(4.4f))
+        val estBoardHeight = (maxHeight - boardTopInset - boardBottomInset).coerceAtLeast(180.dp)
         val maxBenchTileHeight = (estBoardHeight * 0.21f).coerceAtLeast(54.dp)
         val unitTileHeight = minOf(vh(17.0f), maxBenchTileHeight).coerceAtLeast(54.dp)
         val unitTileWidth = minOf(vw(11.0f), unitTileHeight * 0.76f).coerceAtLeast(48.dp)
@@ -1326,8 +1326,8 @@ fun CombatScreen(
                 .padding(
                     start = safeStart + vw(16.5f),
                     end = boardEndPadding,
-                    top = safeTop + vh(boardTopPct),
-                    bottom = safeBottom + vh(boardBottomPct)
+                    top = boardTopInset,
+                    bottom = boardBottomInset
                 )
                 .onGloballyPositioned { battleBoardBounds = it.boundsInRoot() }
         ) {
@@ -1589,6 +1589,7 @@ fun CombatScreen(
             unitTileHeight = unitTileHeight,
             combatTileWidth = combatTileWidth,
             combatTileHeight = combatTileHeight,
+            dragExpandThresholdY = maxHeight - boardBottomInset - unitTileHeight * 1.15f,
             descFontSize = descFontSize,
             statFontSize = statFontSize,
             onConfirmSingleTarget = { card, firstId ->

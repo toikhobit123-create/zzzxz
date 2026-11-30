@@ -190,7 +190,8 @@ data class AdventureConfig(
     val rewardXp: Int,
     val rewardFragments: Int,
     val mutators: List<GlobalMutator>,
-    val mapNodes: List<MapNode>
+    val mapNodes: List<MapNode>,
+    val isSandbox: Boolean = false
 )
 
 @Immutable

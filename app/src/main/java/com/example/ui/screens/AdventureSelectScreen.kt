@@ -91,6 +91,8 @@ fun AdventureSelectScreen(
 
     val champ = CardCatalog.getChampion(selectedChampionId)
     val adventures = AdventureCatalog.adventures
+    val normalAdventures = adventures.filterNot { it.isSandbox }
+    val completedNormalCount = normalAdventures.count { completedAdventureIds.contains(it.id) }
     var selectedAdventureId by remember {
         mutableStateOf(adventures.firstOrNull()?.id.orEmpty())
     }
@@ -113,7 +115,7 @@ fun AdventureSelectScreen(
             ) {
                 LorCarvedTopBar(
                     title = "Phiêu lưu thế giới",
-                    subtitle = "Xuất quân cùng ${champ.name} • ${adventures.size} chặng thế giới",
+                    subtitle = "Xuất quân cùng ${champ.name} • ${normalAdventures.size} chặng thế giới + 1 Phòng tập Custom",
                     onBack = onBack,
                     backTestTag = "adv_select_back_button",
                     leadingSlot = {
@@ -142,7 +144,7 @@ fun AdventureSelectScreen(
                                     modifier = Modifier.size(14.dp)
                                 )
                                 Text(
-                                    text = "${completedAdventureIds.size}/${adventures.size} Ải",
+                                    text = "$completedNormalCount/${normalAdventures.size} Ải",
                                     style = statNumericStyle(11.sp, TextPrimary)
                                 )
                             }
@@ -365,27 +367,52 @@ private fun AdventureDetailPane(
                 HorizontalDivider(thickness = 1.dp, color = BorderSubtle)
 
                 // Boss & Rewards compact row
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(GameSpacing.sm),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    InfoBadge(
-                        icon = Icons.Outlined.Shield,
-                        text = "Trùm: ${adventure.bossName}",
-                        tint = SemanticAttack,
-                        modifier = Modifier.weight(1f)
-                    )
-                    InfoBadge(
-                        icon = Icons.Outlined.StarOutline,
-                        text = "+${adventure.rewardXp} XP",
-                        tint = AccentIce
-                    )
-                    InfoBadge(
-                        icon = Icons.Outlined.AutoAwesome,
-                        text = "+${adventure.rewardFragments} Mảnh",
-                        tint = AccentGold
-                    )
+                if (adventure.isSandbox) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(GameSpacing.sm),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        InfoBadge(
+                            icon = Icons.Outlined.AutoAwesome,
+                            text = "Gắn mọi Item tự do",
+                            tint = AccentGold,
+                            modifier = Modifier.weight(1f)
+                        )
+                        InfoBadge(
+                            icon = Icons.Outlined.StarOutline,
+                            text = "10 NL khởi điểm",
+                            tint = AccentIce
+                        )
+                        InfoBadge(
+                            icon = Icons.Outlined.Shield,
+                            text = "Đấu thử vô hạn",
+                            tint = SemanticHeal
+                        )
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(GameSpacing.sm),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        InfoBadge(
+                            icon = Icons.Outlined.Shield,
+                            text = "Trùm: ${adventure.bossName}",
+                            tint = SemanticAttack,
+                            modifier = Modifier.weight(1f)
+                        )
+                        InfoBadge(
+                            icon = Icons.Outlined.StarOutline,
+                            text = "+${adventure.rewardXp} XP",
+                            tint = AccentIce
+                        )
+                        InfoBadge(
+                            icon = Icons.Outlined.AutoAwesome,
+                            text = "+${adventure.rewardFragments} Mảnh",
+                            tint = AccentGold
+                        )
+                    }
                 }
 
                 if (adventure.mutators.isNotEmpty()) {
@@ -424,7 +451,11 @@ private fun AdventureDetailPane(
                         border = BorderStroke(1.dp, BorderSubtle)
                     ) {
                         Text(
-                            text = "Chặng cơ bản: không có hiệu ứng biến đổi bất lợi.",
+                            text = if (adventure.isSandbox) {
+                                "Chế độ tự do: Mọi chặng trên bản đồ đều mở sẵn và có thể chơi lại vô hạn để test vật phẩm."
+                            } else {
+                                "Chặng cơ bản: không có hiệu ứng biến đổi bất lợi."
+                            },
                             style = uiBodyStyle(11.5.sp, TextSecondary),
                             modifier = Modifier.padding(horizontal = GameSpacing.sm, vertical = GameSpacing.xs)
                         )
@@ -433,7 +464,11 @@ private fun AdventureDetailPane(
             }
 
             LorBrassButton(
-                text = "Bắt đầu phiêu lưu (${adventure.mapNodes.size} chặng)",
+                text = if (adventure.isSandbox) {
+                    "Vào phòng tập Custom (${adventure.mapNodes.size} chặng)"
+                } else {
+                    "Bắt đầu phiêu lưu (${adventure.mapNodes.size} chặng)"
+                },
                 onClick = onStartAdventure,
                 modifier = Modifier
                     .fillMaxWidth()

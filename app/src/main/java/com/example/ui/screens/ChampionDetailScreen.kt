@@ -134,15 +134,16 @@ private fun buildPreviewHandCard(
     card: CardTemplate,
     attachedItems: List<ItemTemplate>
 ): HandCardInstance {
+    val baseCost = if (attachedItems.any { it.overrideCostToOne }) 1 else card.cost
     val costReduction = attachedItems.sumOf { it.costReduction }
     val bonusPower = attachedItems.sumOf { it.bonusPower }
     val bonusHealth = attachedItems.sumOf { it.bonusHealth }
-    val extraKeywords = attachedItems.mapNotNull { it.grantedKeyword }.toSet()
+    val extraKeywords = attachedItems.flatMap { it.allGrantedKeywords }.toSet()
     return HandCardInstance(
         instanceId = "preview_${card.id}",
         template = card,
         attachedItems = attachedItems,
-        effectiveCost = maxOf(0, card.cost - costReduction),
+        effectiveCost = maxOf(0, baseCost - costReduction),
         bonusPower = bonusPower,
         bonusHealth = bonusHealth,
         extraKeywords = extraKeywords
@@ -1065,7 +1066,8 @@ private fun SlimDeckCardStrip(
         entry.attachedItemIds.mapNotNull { CardCatalog.findItemOrNull(it) }
     }
     val effectiveCost = remember(card.cost, attachedItems) {
-        maxOf(0, card.cost - attachedItems.sumOf { it.costReduction })
+        val baseCost = if (attachedItems.any { it.overrideCostToOne }) 1 else card.cost
+        maxOf(0, baseCost - attachedItems.sumOf { it.costReduction })
     }
 
     Box(

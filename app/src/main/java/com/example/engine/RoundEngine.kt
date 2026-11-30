@@ -91,10 +91,11 @@ internal object RoundEngine {
             val items = entry.attachedItemIds.mapNotNull { itemId ->
                 CardCatalog.findItemOrNull(itemId) ?: run { CardCatalog.getItem(itemId); null }
             }
+            val baseCost = if (items.any { it.overrideCostToOne }) 1 else tmpl.cost
             val costRed = items.sumOf { it.costReduction }
             val bonusPow = items.sumOf { it.bonusPower }
             val bonusHp = items.sumOf { it.bonusHealth }
-            val itemKeywords = items.mapNotNull { it.grantedKeyword }.toSet()
+            val itemKeywords = items.flatMap { it.allGrantedKeywords }.toSet()
 
             repeat(entry.copies) {
                 expandedDeck.add(
@@ -102,7 +103,7 @@ internal object RoundEngine {
                         instanceId = "hc_${CombatEngine.generateId()}",
                         template = tmpl,
                         attachedItems = items,
-                        effectiveCost = maxOf(0, tmpl.cost - costRed),
+                        effectiveCost = maxOf(0, baseCost - costRed),
                         bonusPower = bonusPow,
                         bonusHealth = bonusHp,
                         extraKeywords = itemKeywords,
@@ -130,13 +131,29 @@ internal object RoundEngine {
         }
         expandedDeck.shuffle(activeRng)
 
-        val farsights = expandedDeck.filter { c -> c.attachedItems.any { it.farsightGameStartDraw } }
-        val others = expandedDeck.filterNot { c -> c.attachedItems.any { it.farsightGameStartDraw } }
-        val orderedDeck = farsights + others
+        val orderedDeck = if (adventure.isSandbox) {
+            val seenItemCardIds = mutableSetOf<String>()
+            val priorityItemCards = mutableListOf<HandCardInstance>()
+            val rest = mutableListOf<HandCardInstance>()
+            for (c in expandedDeck) {
+                if (c.attachedItems.isNotEmpty() && seenItemCardIds.add(c.template.id)) {
+                    priorityItemCards.add(c)
+                } else {
+                    rest.add(c)
+                }
+            }
+            val restFarsights = rest.filter { c -> c.attachedItems.any { it.farsightGameStartDraw } }
+            val restOthers = rest.filterNot { c -> c.attachedItems.any { it.farsightGameStartDraw } }
+            priorityItemCards + restFarsights + restOthers
+        } else {
+            val farsights = expandedDeck.filter { c -> c.attachedItems.any { it.farsightGameStartDraw } }
+            val others = expandedDeck.filterNot { c -> c.attachedItems.any { it.farsightGameStartDraw } }
+            farsights + others
+        }
 
         val openingHand = orderedDeck.take(6).toMutableList()
         val remainingDeck = orderedDeck.drop(6).toMutableList()
-        if (openingHand.none { it.template.isChampion }) {
+        if (!adventure.isSandbox && openingHand.none { it.template.isChampion }) {
             val champIdx = remainingDeck.indexOfFirst { it.template.isChampion }
             if (champIdx >= 0 && openingHand.isNotEmpty()) {
                 val champCard = remainingDeck.removeAt(champIdx)
@@ -156,7 +173,9 @@ internal object RoundEngine {
                 else -> 0
             }
         }
-        val startingMana = if (loadout.starLevel >= 5) {
+        val startingMana = if (adventure.isSandbox) {
+            10
+        } else if (loadout.starLevel >= 5) {
             3
         } else {
             (1 +
@@ -165,7 +184,7 @@ internal object RoundEngine {
                 champSpecificManaBonus).coerceIn(1, 3)
         }
 
-        val startingSpellMana = PowerResolver.startingSpellMana(powers)
+        val startingSpellMana = if (adventure.isSandbox) 3 else PowerResolver.startingSpellMana(powers)
         val celestialStartMana = if (adventure.mutators.any { it.id == "mut_celestial_might" }) 4 else 1
         val enemyStartMana = maxOf(1, node.enemyStartingMana, celestialStartMana).coerceIn(1, 10)
 
@@ -454,6 +473,18 @@ internal object RoundEngine {
                 if (s.enemyBoard.any { it.instanceId == lizard.instanceId }) {
                     s = s.copy(enemyMana = minOf(10, s.enemyMana + 1))
                 }
+            }
+        }
+
+        val crystalCarrierMana = s.playerBoard
+            .filter { !it.isSilenced }
+            .sumOf { u -> u.attachedItems.sumOf { it.roundStartManaOnBoard } }
+        if (crystalCarrierMana > 0) {
+            val nextMana = minOf(10, s.playerMana + crystalCarrierMana)
+            val gained = nextMana - s.playerMana
+            if (gained > 0) {
+                s = s.copy(playerMana = nextMana)
+                logs.add("Người Mang Pha Lê: Nhận thêm +$gained viên năng lượng trong vòng này!")
             }
         }
 
@@ -978,6 +1009,9 @@ internal object RoundEngine {
             if (s.enemyDeckTrapsCount > 0) {
                 s = triggerPlayerTrapOnEnemyDraw(s, drawn, logs, activeRng)
             }
+            if (s.enemyTopDeckFlashbombs.isNotEmpty()) {
+                s = triggerEnemyTopDeckFlashbombs(s, logs, activeRng)
+            }
             val next = if (s.enemyHand.size >= 10) {
                 s.copy(combatLog = logs.takeLast(16))
             } else {
@@ -996,6 +1030,9 @@ internal object RoundEngine {
         val drawn = s.enemyDrawPool.random(activeRng)
         if (s.enemyDeckTrapsCount > 0) {
             s = triggerPlayerTrapOnEnemyDraw(s, drawn, logs, activeRng)
+        }
+        if (s.enemyTopDeckFlashbombs.isNotEmpty()) {
+            s = triggerEnemyTopDeckFlashbombs(s, logs, activeRng)
         }
         val next = if (s.enemyHand.size >= 10) {
             s.copy(combatLog = logs.takeLast(16))
@@ -1362,10 +1399,15 @@ internal object RoundEngine {
 
     fun attachItemToHandCard(card: HandCardInstance, item: ItemTemplate): HandCardInstance {
         val updatedItems = card.attachedItems + item
-        val newKeywords = item.grantedKeyword?.let { card.extraKeywords + it } ?: card.extraKeywords
+        val newKeywords = card.extraKeywords + item.allGrantedKeywords
+        val updatedCost = if (item.overrideCostToOne) {
+            maxOf(0, 1 - updatedItems.sumOf { it.costReduction })
+        } else {
+            maxOf(0, card.effectiveCost - item.costReduction)
+        }
         return card.copy(
             attachedItems = updatedItems,
-            effectiveCost = maxOf(0, card.effectiveCost - item.costReduction),
+            effectiveCost = updatedCost,
             bonusPower = card.bonusPower + item.bonusPower,
             bonusHealth = card.bonusHealth + item.bonusHealth,
             extraKeywords = newKeywords
@@ -1411,5 +1453,35 @@ internal object RoundEngine {
         s = CombatResolutionEngine.dealDamageToEnemyNexus(s, trapsTriggered, logs)
         logs.add("Bẫy Nấm Độc kích hoạt trên ${drawnCard.name} của địch gây $trapsTriggered sát thương!")
         return PowerResolver.onTrapTriggeredOnEnemyDraw(s, drawnCard, trapsTriggered, logs)
+    }
+
+    private fun triggerEnemyTopDeckFlashbombs(
+        state: CombatState,
+        logs: MutableList<String>,
+        rng: Random
+    ): CombatState {
+        var s = state
+        if (s.enemyTopDeckFlashbombs.isEmpty()) return s
+        val bombs = s.enemyTopDeckFlashbombs.first()
+        s = s.copy(enemyTopDeckFlashbombs = s.enemyTopDeckFlashbombs.drop(1))
+        if (bombs <= 0) return s
+        repeat(bombs) {
+            val validTargets = s.enemyBoard.filter { it.template.type != CardType.LANDMARK && it.health > 0 }
+            if (validTargets.isNotEmpty()) {
+                val victim = validTargets.random(rng)
+                s = CombatResolutionEngine.damageUnit(
+                    s,
+                    victim.instanceId,
+                    isEnemy = true,
+                    damage = 1,
+                    isSpell = false,
+                    fromAllyEffect = false,
+                    logs = logs,
+                    rng = rng
+                )
+                logs.add("Bẫy Bom Mù phát nổ gây 1 sát thương lên ${victim.template.name}!")
+            }
+        }
+        return s
     }
 }

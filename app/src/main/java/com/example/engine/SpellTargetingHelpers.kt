@@ -15,14 +15,16 @@ internal fun canPlayCard(state: CombatState, card: HandCardInstance): Boolean =
         state = state,
         card = card.template,
         isPlayer = true,
-        effectiveCost = state.effectivePlayCost(card)
+        effectiveCost = state.effectivePlayCost(card),
+        hasBurstSpeedItem = card.attachedItems.any { it.playAtBurstSpeed }
     )
 
 internal fun canPlayCard(
     state: CombatState,
     card: CardTemplate,
     isPlayer: Boolean,
-    effectiveCost: Int = card.cost
+    effectiveCost: Int = card.cost,
+    hasBurstSpeedItem: Boolean = false
 ): Boolean {
     val expectedPriority = if (isPlayer) PriorityHolder.PLAYER else PriorityHolder.ENEMY
     if (state.priorityHolder != expectedPriority) return false
@@ -30,7 +32,13 @@ internal fun canPlayCard(
     if (state.phase == CombatPhase.GAME_OVER || state.phase == CombatPhase.COMBAT_RESOLUTION_PHASE) return false
 
     val type = card.type
-    val speed = if (isPlayer) state.effectiveSpellSpeed(card) else card.spellSpeed
+    val speed = if (hasBurstSpeedItem) {
+        SpellSpeed.BURST
+    } else if (isPlayer) {
+        state.effectiveSpellSpeed(card)
+    } else {
+        card.spellSpeed
+    }
 
     val clampedCost = maxOf(0, effectiveCost)
     val isSpellLike = type == CardType.SPELL || type == CardType.CURSE

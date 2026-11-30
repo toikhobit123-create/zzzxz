@@ -130,7 +130,8 @@ fun AdventureMapScreen(
     onSelectNode: (String) -> Unit,
     onAbandonRun: () -> Unit,
     onBackHome: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOpenSandboxLab: (() -> Unit)? = null
 ) {
     BackHandler(onBack = onBackHome)
 
@@ -155,9 +156,11 @@ fun AdventureMapScreen(
                     CompactMapTopHud(
                         adventureName = adventure.name,
                         difficultyLabel = adventure.difficultyLabel,
+                        isSandbox = adventure.isSandbox,
                         run = run,
                         onBackHome = onBackHome,
                         onOpenDeck = { showDeck = true },
+                        onOpenSandboxLab = onOpenSandboxLab,
                         onAbandonRun = onAbandonRun
                     )
 
@@ -217,6 +220,38 @@ fun AdventureMapScreen(
                         onAbandon = onAbandonRun,
                         modifier = Modifier.padding(horizontal = GameSpacing.md, vertical = GameSpacing.sm)
                     )
+
+                    if (adventure.isSandbox && onOpenSandboxLab != null) {
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = GameSpacing.md)
+                                .minimumInteractiveComponentSize()
+                                .testTag("open_sandbox_lab_button")
+                                .clickable(onClick = onOpenSandboxLab),
+                            shape = RoundedCornerShape(GameRadius.control),
+                            color = SurfaceElevated,
+                            border = BorderStroke(1.dp, AccentGold)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = GameSpacing.md, vertical = GameSpacing.sm),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.AutoAwesome,
+                                    contentDescription = "Mở Xưởng Item",
+                                    tint = AccentGold,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(GameSpacing.xs))
+                                Text(
+                                    text = "Mở Xưởng Gắn Item & Test Bài",
+                                    style = statNumericStyle(12.sp, AccentGold)
+                                )
+                            }
+                        }
+                    }
 
                     Box(
                         modifier = Modifier
@@ -323,9 +358,11 @@ fun AdventureMapScreen(
 private fun CompactMapTopHud(
     adventureName: String,
     difficultyLabel: String,
+    isSandbox: Boolean,
     run: RunState,
     onBackHome: () -> Unit,
     onOpenDeck: () -> Unit,
+    onOpenSandboxLab: (() -> Unit)?,
     onAbandonRun: () -> Unit
 ) {
     Column(
@@ -412,6 +449,35 @@ private fun CompactMapTopHud(
                     label = "${run.revivesRemaining}",
                     tint = SemanticHeal
                 )
+            }
+
+            if (isSandbox && onOpenSandboxLab != null) {
+                Surface(
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("open_sandbox_lab_button")
+                        .clickable(onClick = onOpenSandboxLab),
+                    shape = RoundedCornerShape(GameRadius.control),
+                    color = AccentGold.copy(alpha = 0.16f),
+                    border = BorderStroke(1.dp, AccentGold)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = GameSpacing.sm, vertical = GameSpacing.sm),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(GameSpacing.xs)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.AutoAwesome,
+                            contentDescription = "Mở Xưởng Item",
+                            tint = AccentGold,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "Xưởng Item",
+                            style = statNumericStyle(11.sp, AccentGold)
+                        )
+                    }
+                }
             }
 
             Surface(
@@ -740,9 +806,12 @@ private fun LandscapeRunDeckDialog(
                     items(runDeck, key = { it.cardId }) { entry ->
                         val card = CardCatalog.getCard(entry.cardId)
                         val items = entry.attachedItemIds.map { CardCatalog.getItem(it) }
-                        val effCost = maxOf(0, card.cost - items.sumOf { it.costReduction })
-                        val effPow = card.basePower + items.sumOf { it.bonusPower }
-                        val effHp = card.baseHealth + items.sumOf { it.bonusHealth }
+                        val baseCost = if (items.any { it.overrideCostToOne }) 1 else card.cost
+                        val basePow = if (items.any { it.setStatsToOneOne }) 1 else card.basePower
+                        val baseHp = if (items.any { it.setStatsToOneOne }) 1 else card.baseHealth
+                        val effCost = maxOf(0, baseCost - items.sumOf { it.costReduction })
+                        val effPow = basePow + items.sumOf { it.bonusPower }
+                        val effHp = baseHp + items.sumOf { it.bonusHealth }
                         val artRes = cardPortraitRes(card.id)
                         val hasStats = card.type == CardType.UNIT || card.type == CardType.CHAMPION || card.type == CardType.EQUIPMENT
 

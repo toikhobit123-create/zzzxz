@@ -36,6 +36,7 @@ import com.example.ui.screens.NarrativeEventScreen
 import com.example.ui.screens.PowerDraftScreen
 import com.example.ui.screens.ReinforcementScreen
 import com.example.ui.screens.RunSummaryScreen
+import com.example.ui.screens.SandboxItemLabScreen
 import com.example.ui.screens.ShopScreen
 import com.example.ui.theme.ObsidianBg
 import com.example.ui.theme.PathOfChampionsTheme
@@ -148,7 +149,8 @@ fun PathOfChampionsApp(
                             isNodeAvailable = viewModel::isNodeAvailable,
                             onSelectNode = viewModel::selectMapNode,
                             onAbandonRun = viewModel::abandonSavedRun,
-                            onBackHome = viewModel::navigateHome
+                            onBackHome = viewModel::navigateHome,
+                            onOpenSandboxLab = viewModel::openSandboxItemLab
                         )
                     } else {
                         LaunchedEffect(Unit) { viewModel.navigateHome() }
@@ -272,8 +274,7 @@ fun PathOfChampionsApp(
 
                 AppScreen.ItemChest -> {
                     val run = uiState.activeRun
-                    val item = uiState.chestOfferedItem
-                    if (run != null && item != null) {
+                    if (run != null) {
                         val activeNode = uiState.activeNodeIdInProgress?.let { activeId ->
                             AdventureCatalog.findAdventureOrNull(run.adventureId)?.mapNodes?.find { it.id == activeId }
                         }
@@ -282,10 +283,11 @@ fun PathOfChampionsApp(
                         } else emptyList()
                         ItemChestScreen(
                             run = run,
-                            item = item,
+                            item = uiState.chestOfferedItem,
                             championItemOptions = champOptions,
                             onAttachToCard = viewModel::applyChestItemToCard,
-                            onPickChampionItem = viewModel::applyChampionChestItem
+                            onPickChampionItem = viewModel::applyChampionChestItem,
+                            onSkipEmptyChest = viewModel::skipEmptyItemChest
                         )
                     } else {
                         LaunchedEffect(Unit) { viewModel.navigateHome() }
@@ -300,6 +302,25 @@ fun PathOfChampionsApp(
                             run = run,
                             event = event,
                             onChooseOption = viewModel::chooseNarrativeOption
+                        )
+                    } else {
+                        LaunchedEffect(Unit) { viewModel.navigateHome() }
+                    }
+                }
+
+                AppScreen.SandboxItemLab -> {
+                    val run = uiState.activeRun
+                    if (run != null) {
+                        SandboxItemLabScreen(
+                            run = run,
+                            isItemCompatible = viewModel::isItemCompatibleWithCard,
+                            onAttachItem = viewModel::sandboxAttachItemToCard,
+                            onRemoveItemAtIndex = viewModel::sandboxRemoveItemAtIndex,
+                            onClearCardItems = viewModel::sandboxClearCardItems,
+                            onAddCardToDeck = { cardId -> viewModel.sandboxAddCardToDeck(cardId) },
+                            onRemoveCardFromDeck = viewModel::sandboxRemoveCardFromDeck,
+                            onLaunchTestCombat = viewModel::sandboxLaunchTestCombat,
+                            onBack = viewModel::closeSandboxItemLab
                         )
                     } else {
                         LaunchedEffect(Unit) { viewModel.navigateHome() }

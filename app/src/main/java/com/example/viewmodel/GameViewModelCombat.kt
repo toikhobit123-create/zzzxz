@@ -325,7 +325,19 @@ fun GameViewModel.finishCombatVictory() {
         completedNodeIds = (run.completedNodeIds + node.id).distinct()
     )
 
-    if (node.type == NodeType.FINAL_BOSS) {
+    if (combat.adventure.isSandbox) {
+        val sandboxRun = updatedRun.copy(currentNexusHp = run.maxNexusHp)
+        _uiState.update {
+            it.copy(
+                activeRun = sandboxRun,
+                combatState = null,
+                activeNodeIdInProgress = null,
+                pendingPostCombatNode = null,
+                screen = AppScreen.AdventureMap,
+                bannerMessage = "Hoàn tất trận test! Đã hồi đầy Máu Nhà Chính và quay lại bản đồ."
+            )
+        }
+    } else if (node.type == NodeType.FINAL_BOSS) {
         finishRunWithRewards(updatedRun, isVictory = true)
     } else {
         _uiState.update {
@@ -373,6 +385,22 @@ fun GameViewModel.useReviveAndRetry() {
 
 fun GameViewModel.acceptDefeat() {
     aiTurnJob?.cancel()
-    val run = _uiState.value.activeRun ?: return
+    val state = _uiState.value
+    val run = state.activeRun ?: return
+    val isSandbox = state.combatState?.adventure?.isSandbox == true ||
+        com.example.model.AdventureCatalog.findAdventureOrNull(run.adventureId)?.isSandbox == true
+    if (isSandbox) {
+        _uiState.update {
+            it.copy(
+                activeRun = run.copy(currentNexusHp = run.maxNexusHp),
+                combatState = null,
+                activeNodeIdInProgress = null,
+                pendingPostCombatNode = null,
+                screen = AppScreen.AdventureMap,
+                bannerMessage = "Đã thoát trận test và hồi đầy Máu Nhà Chính."
+            )
+        }
+        return
+    }
     finishRunWithRewards(run, isVictory = false)
 }

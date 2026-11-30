@@ -149,6 +149,33 @@ internal object SpellResolver {
             s = s.copy(playerBoard = s.playerBoard.map { it.copy(power = it.power + 1) })
         }
 
+        val explosiveBuffTargets = s.playerBoard.filter { u ->
+            !u.isSilenced && u.attachedItems.any { it.onCardPlayedTempBuff }
+        }
+        if (explosiveBuffTargets.isNotEmpty()) {
+            val nextTempPow = s.roundTempPowerBuffs.toMutableMap()
+            val nextTempHp = s.roundTempHealthBuffs.toMutableMap()
+            val bonusMap = explosiveBuffTargets.associate { u ->
+                val stacks = u.attachedItems.count { it.onCardPlayedTempBuff }
+                nextTempPow[u.instanceId] = (nextTempPow[u.instanceId] ?: 0) + stacks
+                nextTempHp[u.instanceId] = (nextTempHp[u.instanceId] ?: 0) + stacks
+                u.instanceId to stacks
+            }
+            s = s.copy(
+                playerBoard = s.playerBoard.map { u ->
+                    val gain = bonusMap[u.instanceId] ?: 0
+                    if (gain > 0) {
+                        RoundEngine.applyPluckyPoroEmpowerment(
+                            u.copy(power = u.power + gain, health = u.health + gain, maxHealth = u.maxHealth + gain)
+                        )
+                    } else u
+                },
+                roundTempPowerBuffs = nextTempPow,
+                roundTempHealthBuffs = nextTempHp
+            )
+            logs.add("Thuốc Nổ Khai Quật ban +1|+1 trong vòng này!")
+        }
+
         var nextPriority = PriorityHolder.PLAYER
         var nextPhase = s.phase
         var nextLastCaster = s.lastStackCaster
@@ -166,7 +193,14 @@ internal object SpellResolver {
                         logs.add("Hy sinh ${sacrificeTarget.template.name} để triệu hồi ${card.template.name}!")
                     }
                 }
-                val (summonedState, playedUnitId) = summonPlayerUnit(s, card, logs, targetUnitId = targetUnitId, rng = activeRng)
+                val (summonedState, playedUnitId) = summonPlayerUnit(
+                    s,
+                    card,
+                    logs,
+                    targetUnitId = targetUnitId,
+                    rng = activeRng,
+                    playedCostOverride = cost
+                )
                 s = summonedState
 
                 s = PowerResolver.onAfterUnitSummonedFromHand(s, card, playedUnitId, wasNightfall, logs)
@@ -318,10 +352,128 @@ internal object SpellResolver {
                     rng = activeRng
                 )
                 s = postPowerState
-                nextPriority = if (triggeredTimelineTransform) {
-                    PriorityHolder.PLAYER
+
+                val dragonBoonCount = card.attachedItems.sumOf { it.onPlayDragonBoons }
+                if (dragonBoonCount > 0 && playedUnitId != null && s.playerBoard.any { it.instanceId == playedUnitId }) {
+                    s = applyRandomDragonBoonsToUnit(s, playedUnitId, dragonBoonCount, logs, activeRng)
+                }
+
+                val dragonEggCount = card.attachedItems.count { it.onPlaySummonRandomDragon }
+                if (dragonEggCount > 0) {
+                    val dragonPool = CardCatalog.cards.values.filter {
+                        it.type == CardType.UNIT && it.isDragon && it.cost <= card.template.cost
+                    }
+                    if (dragonPool.isNotEmpty()) {
+                        repeat(dragonEggCount) {
+                            if (s.playerBoard.size < 6) {
+                                val chosenDragon = dragonPool.random(activeRng)
+                                s = summonPlayerUnit(
+                                    s,
+                                    RoundEngine.createHandInstance(chosenDragon, isCreated = true),
+                                    logs,
+                                    rng = activeRng
+                                ).first
+                                logs.add("Trứng Rồng triệu hồi ${chosenDragon.name}!")
+                            }
+                        }
+                    }
+                }
+
+                val reckonersCount = card.attachedItems.count { it.onPlayStrikeStrongestEnemyMutual }
+                if (reckonersCount > 0 && playedUnitId != null) {
+                    repeat(reckonersCount) {
+                        val selfUnit = s.playerBoard.find { it.instanceId == playedUnitId && it.template.type != CardType.LANDMARK }
+                        val strongestEnemy = s.enemyBoard
+                            .filter { it.template.type != CardType.LANDMARK }
+                            .maxWithOrNull(compareBy<UnitOnBoard> { it.effectivePower }.thenBy { it.health })
+                        if (selfUnit != null && strongestEnemy != null) {
+                            val selfDmg = selfUnit.strikePower
+                            val enemyDmg = strongestEnemy.strikePower
+                            s = CombatResolutionEngine.performNonCombatStrike(
+                                state = s,
+                                strikerId = selfUnit.instanceId,
+                                strikerIsPlayer = true,
+                                targetId = strongestEnemy.instanceId,
+                                targetIsEnemy = true,
+                                overrideDamage = selfDmg,
+                                strikerSnapshot = selfUnit,
+                                deferStrikeHook = true,
+                                logs = logs,
+                                rng = activeRng
+                            )
+                            s = CombatResolutionEngine.performNonCombatStrike(
+                                state = s,
+                                strikerId = strongestEnemy.instanceId,
+                                strikerIsPlayer = false,
+                                targetId = selfUnit.instanceId,
+                                targetIsEnemy = false,
+                                overrideDamage = enemyDmg,
+                                strikerSnapshot = strongestEnemy,
+                                deferStrikeHook = true,
+                                logs = logs,
+                                rng = activeRng
+                            )
+                            if (selfDmg > 0) {
+                                s = CombatResolutionEngine.onUnitStrike(s, selfUnit.instanceId, isPlayerStriker = true, hitNexus = false, logs = logs)
+                            }
+                            if (enemyDmg > 0) {
+                                s = CombatResolutionEngine.onUnitStrike(s, strongestEnemy.instanceId, isPlayerStriker = false, hitNexus = false, logs = logs)
+                            }
+                            logs.add("Dấu Ấn Kẻ Trừng Phạt: ${selfUnit.template.name} và ${strongestEnemy.template.name} tấn công lẫn nhau!")
+                        }
+                    }
+                }
+
+                val exactCopyCount = card.attachedItems.count { it.onPlayExactCopy }
+                repeat(exactCopyCount) {
+                    if (s.playerBoard.size < 6) {
+                        s = summonPlayerUnit(
+                            s,
+                            card,
+                            logs,
+                            forceEphemeral = false,
+                            rng = activeRng,
+                            playedCostOverride = cost
+                        ).first
+                        logs.add("True Reflection triệu hồi 1 bản sao hoàn chỉnh của ${card.template.name}!")
+                    }
+                }
+
+                val ephemeralCopyCount = card.attachedItems.count { it.onPlayEphemeralCopy }
+                repeat(ephemeralCopyCount) {
+                    if (s.playerBoard.size < 6) {
+                        s = summonPlayerUnit(
+                            s,
+                            card,
+                            logs,
+                            forceEphemeral = true,
+                            rng = activeRng,
+                            playedCostOverride = cost
+                        ).first
+                        logs.add("Vật Tổ Bóng Đêm triệu hồi 1 bản sao Tạm Bợ của ${card.template.name}!")
+                    }
+                }
+
+                if (playedUnitId != null &&
+                    card.attachedItems.any { it.onPlayFreeAttack } &&
+                    s.phase == CombatPhase.MAIN_ACTION_PHASE &&
+                    s.playerBoard.any { it.instanceId == playedUnitId && it.canAttack }
+                ) {
+                    s = CombatResolutionEngine.startFreeAttack(
+                        s,
+                        listOf(playedUnitId),
+                        playerIsAttacking = true,
+                        logs = logs,
+                        rng = activeRng
+                    )
+                    nextPhase = s.phase
+                    nextPriority = s.priorityHolder
                 } else {
-                    PriorityHolder.ENEMY
+                    nextPriority = if (triggeredTimelineTransform || card.attachedItems.any { it.playAtBurstSpeed }) {
+                        PriorityHolder.PLAYER
+                    } else {
+                        PriorityHolder.ENEMY
+                    }
                 }
             }
             CardType.EQUIPMENT -> {
@@ -500,9 +652,119 @@ internal object SpellResolver {
         forceEphemeral: Boolean = false,
         targetUnitId: String? = null,
         suppressSkill: Boolean = false,
-        rng: Random = Random.Default
+        rng: Random = Random.Default,
+        playedCostOverride: Int? = null
     ): Pair<CombatState, String?> =
-        com.example.engine.summonPlayerUnit(state, card, logs, forceEphemeral, targetUnitId, suppressSkill, rng)
+        com.example.engine.summonPlayerUnit(state, card, logs, forceEphemeral, targetUnitId, suppressSkill, rng, playedCostOverride)
+
+    private fun applyRandomDragonBoonsToUnit(
+        state: CombatState,
+        unitId: String,
+        count: Int,
+        logs: MutableList<String>,
+        rng: Random
+    ): CombatState {
+        var s = state
+        val boonTypes = listOf("INFERNAL", "OCEAN", "MOUNTAIN", "CLOUD", "SHADOW", "HEXTECH")
+        val pickedBoons = boonTypes.shuffled(rng).take(minOf(count, boonTypes.size))
+        pickedBoons.forEach { boon ->
+            val current = s.playerBoard.find { it.instanceId == unitId } ?: return s
+            when (boon) {
+                "INFERNAL" -> {
+                    s = s.copy(playerBoard = s.playerBoard.map { u ->
+                        if (u.instanceId == unitId) {
+                            RoundEngine.applyPluckyPoroEmpowerment(
+                                u.copy(
+                                    power = u.power + 1,
+                                    health = u.health + 1,
+                                    maxHealth = u.maxHealth + 1,
+                                    keywords = u.keywords + Keyword.IMPACT,
+                                    impactStacks = u.impactStacks + 2
+                                )
+                            )
+                        } else u
+                    })
+                    logs.add("Phúc Lành Lửa: ${current.template.name} nhận +1|+1 và Khí Lực 2!")
+                }
+                "OCEAN" -> {
+                    val nextNexus = minOf(s.playerMaxHp, s.playerNexusHp + 2)
+                    s = s.copy(
+                        playerNexusHp = nextNexus,
+                        playerBoard = s.playerBoard.map { u ->
+                            if (u.instanceId == unitId) {
+                                RoundEngine.applyPluckyPoroEmpowerment(
+                                    u.copy(power = u.power + 1, health = u.health + 1, maxHealth = u.maxHealth + 1)
+                                )
+                            } else u
+                        }
+                    )
+                    logs.add("Phúc Lành Biển: ${current.template.name} nhận +1|+1 và hồi 2 Máu Nhà Chính!")
+                }
+                "MOUNTAIN" -> {
+                    s = s.copy(playerBoard = s.playerBoard.map { u ->
+                        if (u.instanceId == unitId) {
+                            RoundEngine.applyPluckyPoroEmpowerment(
+                                u.copy(
+                                    power = u.power + 1,
+                                    health = u.health + 1,
+                                    maxHealth = u.maxHealth + 1,
+                                    keywords = u.keywords + Keyword.TOUGH
+                                )
+                            )
+                        } else u
+                    })
+                    logs.add("Phúc Lành Núi: ${current.template.name} nhận +1|+1 và Kiên Cường!")
+                }
+                "CLOUD" -> {
+                    s = s.copy(playerBoard = s.playerBoard.map { u ->
+                        if (u.instanceId == unitId) {
+                            RoundEngine.applyPluckyPoroEmpowerment(
+                                u.copy(
+                                    power = u.power + 1,
+                                    health = u.health + 1,
+                                    maxHealth = u.maxHealth + 1,
+                                    keywords = u.keywords + Keyword.CHALLENGER
+                                )
+                            )
+                        } else u
+                    })
+                    logs.add("Phúc Lành Mây: ${current.template.name} nhận +1|+1 và Thách Đấu!")
+                }
+                "SHADOW" -> {
+                    s = s.copy(playerBoard = s.playerBoard.map { u ->
+                        if (u.instanceId == unitId) {
+                            RoundEngine.applyPluckyPoroEmpowerment(
+                                u.copy(
+                                    power = u.power + 1,
+                                    health = u.health + 1,
+                                    maxHealth = u.maxHealth + 1,
+                                    keywords = u.keywords + Keyword.FEARSOME
+                                )
+                            )
+                        } else u
+                    })
+                    logs.add("Phúc Lành Bóng Tối: ${current.template.name} nhận +1|+1 và Đáng Sợ!")
+                }
+                "HEXTECH" -> {
+                    s = s.copy(playerBoard = s.playerBoard.map { u ->
+                        if (u.instanceId == unitId) {
+                            RoundEngine.applyPluckyPoroEmpowerment(
+                                u.copy(
+                                    power = u.power + 1,
+                                    health = u.health + 1,
+                                    maxHealth = u.maxHealth + 1,
+                                    keywords = u.keywords + Keyword.DEATHLESS,
+                                    hasDeathless = true
+                                )
+                            )
+                        } else u
+                    })
+                    logs.add("Phúc Lành Hextech: ${current.template.name} nhận +1|+1 và Bất Tử!")
+                }
+            }
+        }
+        return RoundEngine.refreshEvolveAndSeenKeywords(s, logs)
+    }
 
     fun summonEnemyUnitFromPool(
         state: CombatState,

@@ -551,6 +551,89 @@ object AdventureCatalog {
                     nextNodeIds = emptyList()
                 )
             )
+        ),
+        AdventureConfig(
+            id = "adv_custom_item_sandbox",
+            name = "Phòng Tập Vật Phẩm (Custom)",
+            region = Region.PILTOVER_ZAUN,
+            starRating = 0f,
+            difficultyLabel = "Custom Sandbox",
+            description = "Bản đồ tùy chỉnh tự do thêm quân/phép, gắn mọi vật phẩm (Thường, Hiếm, Sử Thi) lên bài và đấu thử ngay với 10 Năng Lượng khởi điểm.",
+            bossName = "Hình Nhân Khổng Lồ",
+            rewardXp = 0,
+            rewardFragments = 0,
+            mutators = emptyList(),
+            isSandbox = true,
+            mapNodes = listOf(
+                MapNode(
+                    id = "sb_start", act = 1, row = 0, column = 1, type = NodeType.START,
+                    title = "Cổng Phòng Tập", subtitle = "Tự do chọn bất kỳ chặng nào",
+                    nextNodeIds = listOf("sb_workshop", "sb_power", "sb_shop")
+                ),
+                MapNode(
+                    id = "sb_workshop", act = 1, row = 1, column = 0, type = NodeType.ITEM_CHEST,
+                    title = "Xưởng Gắn Item", subtitle = "Gắn mọi item & thêm bài",
+                    nextNodeIds = listOf("sb_dummy_basic", "sb_dummy_army")
+                ),
+                MapNode(
+                    id = "sb_power", act = 1, row = 1, column = 1, type = NodeType.POWER_NODE,
+                    title = "Kho Sức Mạnh", subtitle = "Chọn Sức Mạnh thử combo",
+                    nextNodeIds = listOf("sb_dummy_basic", "sb_dummy_army")
+                ),
+                MapNode(
+                    id = "sb_shop", act = 1, row = 1, column = 2, type = NodeType.SHOP_NODE,
+                    title = "Cửa Hàng Vô Hạn", subtitle = "Mua bài & item (9999V)",
+                    nextNodeIds = listOf("sb_dummy_army")
+                ),
+                MapNode(
+                    id = "sb_dummy_basic", act = 2, row = 2, column = 0, type = NodeType.COMBAT,
+                    title = "Hình Nhân Cơ Bản", subtitle = "Test chỉ số & kỹ năng",
+                    enemyName = "Hình Nhân Tập Bắn",
+                    enemyPowerTitle = "Mục Tiêu Cố Định",
+                    enemyPowerDescription = "Kẻ địch yếu để thử nghiệm sát thương, sao chép và chỉ số.",
+                    enemyMaxHp = 30,
+                    enemyStartingMana = 1,
+                    enemyDeckCardIds = listOf("card_spiderling", "card_lonely_poro", "card_tough_poro"),
+                    goldReward = 500,
+                    nextNodeIds = listOf("sb_dummy_boss")
+                ),
+                MapNode(
+                    id = "sb_dummy_army", act = 2, row = 2, column = 2, type = NodeType.ELITE_COMBAT,
+                    title = "Đội Quân Đối Kháng", subtitle = "Test Bắt Giữ / Giao Đấu",
+                    enemyName = "Đội Hình Thử Nghiệm",
+                    enemyPowerTitle = "Phản Công Tiêu Chuẩn",
+                    enemyPowerDescription = "Có nhiều đơn vị mạnh để thử Bắt Giữ, Đóng Băng và Dấu Ấn Kẻ Trừng Phạt.",
+                    enemyMaxHp = 45,
+                    enemyStartingMana = 3,
+                    enemyDeckCardIds = listOf(
+                        "card_badgerbear",
+                        "card_vanguard_cavalry",
+                        "card_laurent_protege",
+                        "card_single_combat",
+                        "card_mystic_shot"
+                    ),
+                    goldReward = 500,
+                    nextNodeIds = listOf("sb_dummy_boss")
+                ),
+                MapNode(
+                    id = "sb_dummy_boss", act = 2, row = 3, column = 1, type = NodeType.MID_BOSS,
+                    title = "Hình Nhân Khổng Lồ", subtitle = "Trận test tổng hợp • 80 Máu",
+                    enemyName = "Hình Nhân Khổng Lồ",
+                    enemyPowerTitle = "Bền Bỉ Thử Nghiệm",
+                    enemyPowerDescription = "Nhà Chính 80 Máu và quân hạng nặng để kiểm tra combo tối đa.",
+                    enemyMaxHp = 80,
+                    enemyStartingMana = 4,
+                    enemyDeckCardIds = listOf(
+                        "card_uzgar",
+                        "card_badgerbear",
+                        "card_radiant_guardian",
+                        "card_single_combat",
+                        "card_mystic_shot"
+                    ),
+                    goldReward = 1000,
+                    nextNodeIds = emptyList()
+                )
+            )
         )
     )
 

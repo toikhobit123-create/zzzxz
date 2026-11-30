@@ -19,6 +19,7 @@ data class ItemTemplate(
     val bonusHealth: Int = 0,
     val costReduction: Int = 0,
     val grantedKeyword: Keyword? = null,
+    val grantedKeywords: Set<Keyword> = emptySet(),
     val impactStacks: Int = 0,
     val spiritStacks: Int = 0,
     val onSummonStrikeWeakest: Boolean = false,
@@ -29,8 +30,39 @@ data class ItemTemplate(
     val refillManaOnPlay: Int = 0,
     val grantRandomKeywordOnSummon: Boolean = false,
     val forSpellsOnly: Boolean = false,
-    val onPlayHealNexusEqualToCurrentMana: Boolean = false
-)
+    val onPlayHealNexusEqualToCurrentMana: Boolean = false,
+    val grantedSubtype: String? = null,
+    val goldenSpatulaTribeBuff: Boolean = false,
+    val doubleBuffChanceOnSummon: Boolean = false,
+    val roundStartManaOnBoard: Int = 0,
+    val plantFlashbombsTop8OnSummon: Int = 0,
+    val onPlayEphemeralCopy: Boolean = false,
+    val onPlaySummonRandomDragon: Boolean = false,
+    val onAttackPlantPuffcaps: Int = 0,
+    val onCardPlayedTempBuff: Boolean = false,
+    val spawnCostOnSummon: Boolean = false,
+    val onPlayFreeAttack: Boolean = false,
+    val onPlayDragonBoons: Int = 0,
+    val setBaseStatsToEightOnSummon: Boolean = false,
+    val onSummonFrostbiteStrongest: Boolean = false,
+    val onSummonDrawOne: Boolean = false,
+    val onSummonRandomOneCostPoro: Boolean = false,
+    val onSummonBarrier: Boolean = false,
+    val playAtBurstSpeed: Boolean = false,
+    val onSpellPlayedSelfBuff: Int = 0,
+    val doubleStatsOnSummon: Boolean = false,
+    val overrideCostToOne: Boolean = false,
+    val setStatsToOneOne: Boolean = false,
+    val cannotTakeDamageOrDie: Boolean = false,
+    val minBaseCost: Int = 0,
+    val onPlayExactCopy: Boolean = false,
+    val refillCostManaOnSummon: Boolean = false,
+    val onSummonCaptureStrongest: Boolean = false,
+    val onPlayStrikeStrongestEnemyMutual: Boolean = false
+) {
+    val allGrantedKeywords: Set<Keyword>
+        get() = if (grantedKeyword != null) grantedKeywords + grantedKeyword else grantedKeywords
+}
 
 @Immutable
 data class RelicTemplate(

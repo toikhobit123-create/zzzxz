@@ -1937,25 +1937,26 @@ class ExampleUnitTest {
         advanceUntilIdle()
         assertEquals(maxHp, vm.uiState.value.activeRun!!.currentNexusHp)
 
-        // Check s5_champ_item (3 champion items -> attaches directly to champion card)
+        // Check s5_champ_item (offers 3 Rare Champion items from the 24 Rare map items pool)
         val beforeChampChest = vm.uiState.value.activeRun!!.copy(
             currentNodeId = "s5_b184",
             completedNodeIds = vm.uiState.value.activeRun!!.completedNodeIds + "s5_b184"
         )
         vm.applyRunAndSelectForTest(beforeChampChest, "s5_champ_item")
         assertEquals(AppScreen.ItemChest, vm.uiState.value.screen)
-        assertEquals(
-            listOf("item_titan_crest", "item_warmog_blessing", "item_mana_vitality"),
-            vm.uiState.value.chestChampionItemOptions.map { it.id }
-        )
-        vm.applyChampionChestItem("item_mana_vitality")
+        assertEquals(3, vm.uiState.value.chestChampionItemOptions.size)
+        assertTrue(vm.uiState.value.chestChampionItemOptions.all { it.rarity == Rarity.RARE && CardCatalog.mapItems.contains(it) })
+        val chosenChampItem = vm.uiState.value.chestChampionItemOptions.first()
+        vm.applyChampionChestItem(chosenChampItem.id)
         advanceUntilIdle()
         val afterChampChestRun = vm.uiState.value.activeRun!!
         assertEquals(AppScreen.AdventureMap, vm.uiState.value.screen)
         assertTrue(afterChampChestRun.completedNodeIds.contains("s5_champ_item"))
-        val aniviaEntry = afterChampChestRun.runDeck.first { it.cardId == "card_anivia" }
-        assertTrue(aniviaEntry.attachedItemIds.contains("item_mana_vitality"))
-        assertTrue(vm.uiState.value.chestChampionItemOptions.isEmpty())
+        assertTrue(afterChampChestRun.runDeck.any { it.attachedItemIds.contains(chosenChampItem.id) })
+
+        // Map card drafts exclusively draw from the 24 Rare mapItems
+        val mapOffers = vm.rollCardOffers(3, 10)
+        assertTrue(mapOffers.all { it.attachedItem != null && it.attachedItem in CardCatalog.mapItems })
 
         // Check s5_heal_3 (+15)
         val beforeHeal3 = afterChampChestRun.copy(
@@ -1967,6 +1968,784 @@ class ExampleUnitTest {
         vm.healAtHealer()
         advanceUntilIdle()
         assertEquals(minOf(maxHp, 27), vm.uiState.value.activeRun!!.currentNexusHp)
+    }
+
+    @Test
+    fun `mapItems contains all 19 Common, 24 Rare, and 14 Epic items with exact rarities and attributes`() {
+        assertEquals(57, CardCatalog.mapItems.size)
+        val commonItems = CardCatalog.mapItems.filter { it.rarity == Rarity.COMMON }
+        val rareItems = CardCatalog.mapItems.filter { it.rarity == Rarity.RARE }
+        val epicItems = CardCatalog.mapItems.filter { it.rarity == Rarity.EPIC }
+        assertEquals(19, commonItems.size)
+        assertEquals(24, rareItems.size)
+        assertEquals(14, epicItems.size)
+
+        assertEquals(
+            setOf(
+                "Resplendent Plate Armor",
+                "Chain Vest",
+                "Consuming Wrath",
+                "Miraculous Melody",
+                "Coralcrush Gauntlets",
+                "Frost Spikes",
+                "Ancient Coin",
+                "Locket of the Iron Solari",
+                "Serrated Dirk",
+                "Skirmisher's Sabre",
+                "Greatclub",
+                "Giant's Belt",
+                "Fae's Favor",
+                "Dragon Leather",
+                "Philosopher's Stone",
+                "Pickaxe",
+                "Golden Pan",
+                "Speed Wraps",
+                "Studded Leather"
+            ),
+            commonItems.map { it.name }.toSet()
+        )
+        assertEquals(
+            setOf(
+                "Xẻng Vàng",
+                "Vô Cực Kiếm",
+                "Người Mang Pha Lê",
+                "Mưu Kế Thủy Thủ",
+                "Nanh Nhện",
+                "Mũ Lặn",
+                "Huy Chương Du Mục",
+                "Nanh Rồng",
+                "Đại Thực Bào",
+                "Khẩu Phần Thịnh Soạn",
+                "Huy Hiệu Tinh Nhuệ",
+                "Túi Bom Mù",
+                "Vuốt Rồng",
+                "Vật Tổ Bóng Đêm",
+                "Trứng Rồng",
+                "Chuyển Phát Đặc Biệt",
+                "Thuốc Nổ Khai Quật",
+                "Mệnh Lệnh Biển Cả",
+                "Lưỡi Kiếm Tốc Chiến",
+                "Linh Hồn Rực Lửa",
+                "Khiên Hoang Dã",
+                "Quyền Trượng Hút Huyết",
+                "Khổng Lồ Hóa",
+                "Giáp Thép Rực Rỡ"
+            ),
+            rareItems.map { it.name }.toSet()
+        )
+        assertEquals(
+            setOf(
+                "Pha Lê Tụ Điểm",
+                "Tam Luyện Kiếm",
+                "Hunter's Machete",
+                "Rìu Titan",
+                "Black Cleaver",
+                "Bầy Poro",
+                "Zhonya's Blessing",
+                "True Reflection",
+                "Trọng Quyền",
+                "Mana Deposit",
+                "Giày Ninja",
+                "Găng Tay Băng Giá",
+                "Dấu Ấn Kẻ Trừng Phạt",
+                "Rally Banner"
+            ),
+            epicItems.map { it.name }.toSet()
+        )
+        val claws = CardCatalog.getItem("item_dragons_claws")
+        assertEquals(setOf(Keyword.SPELLSHIELD, Keyword.REGENERATION), claws.allGrantedKeywords)
+        val plate = CardCatalog.getItem("item_radiant_plate_armor")
+        assertEquals(3, plate.bonusPower)
+        assertEquals(3, plate.bonusHealth)
+        assertEquals(-1, plate.costReduction)
+        val trinity = CardCatalog.getItem("item_epic_trinity_force")
+        assertEquals(3, trinity.bonusPower)
+        assertEquals(3, trinity.bonusHealth)
+        assertEquals(setOf(Keyword.OVERWHELM, Keyword.QUICK_ATTACK, Keyword.CHALLENGER), trinity.allGrantedKeywords)
+        val zhonya = CardCatalog.getItem("item_epic_zhonyas_blessing")
+        assertTrue(zhonya.cannotTakeDamageOrDie)
+        assertEquals(8, zhonya.minBaseCost)
+    }
+
+    @Test
+    fun `common map items combat mechanics execute accurately`() {
+        val adv = AdventureCatalog.adventures.first()
+        val node = adv.mapNodes.first()
+        val baseRun = RunState(
+            runId = "run_common_items",
+            adventureId = adv.id,
+            championId = "champ_garen",
+            currentNodeId = node.id,
+            completedNodeIds = emptyList(),
+            currentNexusHp = 25,
+            maxNexusHp = 30,
+            gold = 100,
+            rerollsRemaining = 2,
+            revivesRemaining = 1,
+            runDeck = listOf(DeckCardEntry("card_cithria", 2))
+        )
+        var state = CombatEngine.createEncounter(
+            baseRun,
+            ChampionLoadout(championId = "champ_garen", starLevel = 1),
+            adv,
+            node,
+            rngSeed = 99L
+        ).copy(
+            playerMana = 10,
+            playerMaxMana = 10,
+            playerSpellMana = 0,
+            playerBoard = emptyList(),
+            enemyBoard = emptyList(),
+            playerHand = emptyList(),
+            playerDrawPile = listOf(
+                CombatEngine.createHandInstance(CardCatalog.getCard("card_cithria")),
+                CombatEngine.createHandInstance(CardCatalog.getCard("card_cithria"))
+            ),
+            phase = CombatPhase.MAIN_ACTION_PHASE,
+            priorityHolder = PriorityHolder.PLAYER
+        )
+
+        // 1. Speed Wraps (Burst speed -> keeps PLAYER priority for immediate attack), Frost Spikes, Locket, Philosopher's Stone, Golden Pan
+        val strongEnemy = UnitOnBoard(
+            instanceId = "e_strong",
+            template = CardCatalog.getCard("card_badgerbear"),
+            ownerIsPlayer = false,
+            power = 5,
+            health = 4,
+            maxHealth = 4,
+            keywords = emptySet()
+        )
+        val weakEnemy = UnitOnBoard(
+            instanceId = "e_weak",
+            template = CardCatalog.getCard("card_spiderling"),
+            ownerIsPlayer = false,
+            power = 1,
+            health = 1,
+            maxHealth = 1,
+            keywords = emptySet()
+        )
+        var commonCarrier = CombatEngine.createHandInstance(CardCatalog.getCard("card_cithria"))
+        listOf(
+            "item_common_speed_wraps",
+            "item_common_frost_spikes",
+            "item_common_locket_iron_solari",
+            "item_common_philosophers_stone",
+            "item_common_golden_pan",
+            "item_common_miraculous_melody",
+            "item_common_resplendent_plate_armor"
+        ).forEach { id ->
+            commonCarrier = CombatEngine.attachItemToHandCard(commonCarrier, CardCatalog.getItem(id))
+        }
+        state = state.copy(
+            enemyBoard = listOf(weakEnemy, strongEnemy),
+            playerHand = listOf(commonCarrier),
+            playerHasAttackToken = true
+        )
+        state = CombatEngine.playCardFromHand(state, commonCarrier.instanceId)
+
+        // Speed Wraps kept PriorityHolder.PLAYER so player can immediately declare attack
+        assertEquals(PriorityHolder.PLAYER, state.priorityHolder)
+        // Philosopher's Stone drew 1 card from draw pile
+        assertEquals(1, state.playerHand.size)
+        assertEquals(1, state.playerDrawPile.size)
+        // Miraculous Melody (Attune) restored 1 spell mana
+        assertEquals(1, state.playerSpellMana)
+        // Golden Pan summoned 1 random 1-cost Poro alongside Cithria
+        assertEquals(2, state.playerBoard.size)
+        val summonedCithria = state.playerBoard.first { it.template.id == "card_cithria" }
+        assertEquals(3, summonedCithria.power) // 2 + 1 (Resplendent Plate Armor)
+        assertEquals(4, summonedCithria.health) // 2 + 2
+        assertTrue(summonedCithria.hasBarrier)
+        assertTrue(state.playerBoard.any { it.template.isPoro && it.template.cost == 1 })
+        // Frost Spikes frostbit strongest enemy (5 power Badgerbear)
+        assertEquals(0, state.enemyBoard.first { it.instanceId == "e_strong" }.effectivePower)
+        assertEquals(1, state.enemyBoard.first { it.instanceId == "e_weak" }.effectivePower)
+
+        // Can immediately enter attack declaration without passing turn
+        val atkState = CombatEngine.enterAttackDeclaration(state)
+        assertEquals(CombatPhase.COMBAT_DECLARE_ATTACK_PHASE, atkState.phase)
+
+        // Locket Barrier expires at round end
+        val nextRoundState = CombatEngine.passPriority(
+            state.copy(consecutivePasses = 1, priorityHolder = PriorityHolder.PLAYER)
+        )
+        assertEquals(state.round + 1, nextRoundState.round)
+        assertFalse(nextRoundState.playerBoard.first { it.template.id == "card_cithria" }.hasBarrier)
+
+        // 2. Ancient Coin (-1 cost), Consuming Wrath (+3|+0 + Ephemeral), Fae's Favor (Fated + FAE subtype + Xẻng Vàng)
+        val discountedSpell = CombatEngine.attachItemToHandCard(
+            CombatEngine.createHandInstance(CardCatalog.getCard("card_mystic_shot")),
+            CardCatalog.getItem("item_common_ancient_coin")
+        )
+        assertEquals(1, discountedSpell.effectiveCost) // 2 - 1
+
+        val faeOne = CombatEngine.attachItemToHandCard(
+            CombatEngine.createHandInstance(CardCatalog.getCard("card_cithria")),
+            CardCatalog.getItem("item_common_faes_favor")
+        )
+        val faeTwo = CombatEngine.attachItemToHandCard(
+            CombatEngine.attachItemToHandCard(
+                CombatEngine.attachItemToHandCard(
+                    CombatEngine.createHandInstance(CardCatalog.getCard("card_spiderling")),
+                    CardCatalog.getItem("item_common_faes_favor")
+                ),
+                CardCatalog.getItem("item_common_consuming_wrath")
+            ),
+            CardCatalog.getItem("item_golden_spatula")
+        )
+        state = state.copy(
+            playerBoard = emptyList(),
+            playerHand = listOf(faeOne, faeTwo),
+            playerMana = 10,
+            priorityHolder = PriorityHolder.PLAYER
+        )
+        state = CombatEngine.playCardFromHand(state, faeOne.instanceId)
+        state = state.copy(priorityHolder = PriorityHolder.PLAYER)
+        state = CombatEngine.playCardFromHand(state, faeTwo.instanceId)
+        val buffedFae = state.playerBoard.first { it.template.id == "card_cithria" }
+        assertTrue(buffedFae.keywords.contains(Keyword.FATED))
+        assertEquals(4, buffedFae.power) // 2 + 2 from Xẻng Vàng sharing FAE subtype
+        assertEquals(4, buffedFae.health)
+        val ephemeralFae = state.playerBoard.first { it.template.id == "card_spiderling" }
+        assertEquals(4, ephemeralFae.power) // 1 + 3 from Consuming Wrath
+        assertTrue(ephemeralFae.keywords.contains(Keyword.EPHEMERAL))
+    }
+
+    @Test
+    fun `rare map items combat mechanics execute accurately`() {
+        val adv = AdventureCatalog.adventures.first()
+        val node = adv.mapNodes.first()
+        val baseRun = RunState(
+            runId = "run_rare_items",
+            adventureId = adv.id,
+            championId = "champ_garen",
+            currentNodeId = node.id,
+            completedNodeIds = emptyList(),
+            currentNexusHp = 25,
+            maxNexusHp = 30,
+            gold = 100,
+            rerollsRemaining = 2,
+            revivesRemaining = 1,
+            runDeck = listOf(DeckCardEntry("card_cithria", 2))
+        )
+        var state = CombatEngine.createEncounter(
+            baseRun,
+            ChampionLoadout(championId = "champ_garen", starLevel = 1),
+            adv,
+            node,
+            rngSeed = 42L
+        ).copy(
+            playerMana = 10,
+            playerMaxMana = 10,
+            playerSpellMana = 0,
+            playerBoard = emptyList(),
+            enemyBoard = emptyList(),
+            playerHand = emptyList(),
+            phase = CombatPhase.MAIN_ACTION_PHASE,
+            priorityHolder = PriorityHolder.PLAYER
+        )
+
+        // 1. Xẻng Vàng + Huy Hiệu Tinh Nhuệ + Nanh Nhện (tribe sharing +2|+2)
+        val eliteAlly = CombatEngine.attachItemToHandCard(
+            CombatEngine.createHandInstance(CardCatalog.getCard("card_sumpworks_mapper")),
+            CardCatalog.getItem("item_elite_crest")
+        )
+        val spatulaUnit = CombatEngine.attachItemToHandCard(
+            CombatEngine.attachItemToHandCard(
+                CombatEngine.createHandInstance(CardCatalog.getCard("card_spiderling")),
+                CardCatalog.getItem("item_elite_crest")
+            ),
+            CardCatalog.getItem("item_golden_spatula")
+        )
+        state = state.copy(playerHand = listOf(eliteAlly, spatulaUnit))
+        state = CombatEngine.playCardFromHand(state, eliteAlly.instanceId)
+        state = state.copy(priorityHolder = PriorityHolder.PLAYER)
+        state = CombatEngine.playCardFromHand(state, spatulaUnit.instanceId)
+        val buffedPoro = state.playerBoard.first { it.template.id == "card_sumpworks_mapper" }
+        assertEquals(4, buffedPoro.power) // 1 + 1 (Huy Hiệu) + 2 (Xẻng Vàng)
+        assertEquals(4, buffedPoro.health)
+        assertTrue(buffedPoro.keywords.contains(Keyword.TOUGH))
+
+        // 2. Giáp Thép Rực Rỡ (+3|+3, +1 cost) & Mệnh Lệnh Biển Cả (Attune + Spawn cost)
+        val poroWithArmorAndSea = CombatEngine.attachItemToHandCard(
+            CombatEngine.attachItemToHandCard(
+                CombatEngine.createHandInstance(CardCatalog.getCard("card_sumpworks_mapper")),
+                CardCatalog.getItem("item_radiant_plate_armor")
+            ),
+            CardCatalog.getItem("item_sea_command")
+        )
+        assertEquals(2, poroWithArmorAndSea.effectiveCost) // 1 base + 1 Giáp Thép
+        state = state.copy(
+            playerHand = listOf(poroWithArmorAndSea),
+            playerMana = 10,
+            playerSpellMana = 0,
+            priorityHolder = PriorityHolder.PLAYER
+        )
+        state = CombatEngine.playCardFromHand(state, poroWithArmorAndSea.instanceId)
+        assertEquals(1, state.playerSpellMana) // Attune
+        val tentacle = state.playerBoard.find { it.template.id == "card_tentacle" }
+        assertNotNull(tentacle)
+        assertEquals(2, tentacle!!.power)
+        assertEquals(2, tentacle.health)
+
+        // 3. Khổng Lồ Hóa (base stats to 8|8) & Vật Tổ Bóng Đêm (On Play Ephemeral copy) & Trứng Rồng
+        val poroTitanic = CombatEngine.attachItemToHandCard(
+            CombatEngine.attachItemToHandCard(
+                CombatEngine.createHandInstance(CardCatalog.getCard("card_cithria")),
+                CardCatalog.getItem("item_titanic_growth")
+            ),
+            CardCatalog.getItem("item_shadow_totem_rare")
+        )
+        state = state.copy(
+            playerBoard = emptyList(),
+            playerHand = listOf(poroTitanic),
+            playerMana = 10,
+            priorityHolder = PriorityHolder.PLAYER
+        )
+        state = CombatEngine.playCardFromHand(state, poroTitanic.instanceId)
+        assertEquals(2, state.playerBoard.size)
+        assertTrue(state.playerBoard.all { it.template.id == "card_cithria" && it.power == 8 && it.health == 8 })
+        assertTrue(state.playerBoard.any { it.keywords.contains(Keyword.EPHEMERAL) })
+
+        // 4. Trứng Rồng & Linh Hồn Rực Lửa & Vuốt Rồng
+        val dragonEggHost = CombatEngine.attachItemToHandCard(
+            CombatEngine.attachItemToHandCard(
+                CombatEngine.attachItemToHandCard(
+                    CombatEngine.createHandInstance(CardCatalog.getCard("card_brightsteel_protector")),
+                    CardCatalog.getItem("item_dragon_egg")
+                ),
+                CardCatalog.getItem("item_fiery_spirit")
+            ),
+            CardCatalog.getItem("item_dragons_claws")
+        )
+        state = state.copy(
+            playerBoard = emptyList(),
+            playerHand = listOf(dragonEggHost),
+            playerMana = 10,
+            priorityHolder = PriorityHolder.PLAYER
+        )
+        state = CombatEngine.playCardFromHand(state, dragonEggHost.instanceId)
+        val summonedHost = state.playerBoard.first { it.template.id == "card_brightsteel_protector" }
+        assertTrue(summonedHost.keywords.contains(Keyword.SPELLSHIELD))
+        assertTrue(summonedHost.keywords.contains(Keyword.REGENERATION))
+        assertTrue(summonedHost.power >= 5) // 3 base + 2 from 2 Dragon Boons
+        val eggDragon = state.playerBoard.find { it.template.isDragon }
+        assertNotNull(eggDragon)
+        assertTrue(eggDragon!!.template.cost <= 2)
+
+        // 5. Túi Bom Mù & Chuyển Phát Đặc Biệt & Người Mang Pha Lê & Thuốc Nổ Khai Quật
+        val enemyDefender = UnitOnBoard(
+            instanceId = "e_def",
+            template = CardCatalog.getCard("card_badgerbear"),
+            ownerIsPlayer = false,
+            power = 4,
+            health = 6,
+            maxHealth = 6,
+            keywords = emptySet()
+        )
+        val satchelUnit = CombatEngine.attachItemToHandCard(
+            CombatEngine.attachItemToHandCard(
+                CombatEngine.attachItemToHandCard(
+                    CombatEngine.attachItemToHandCard(
+                        CombatEngine.createHandInstance(CardCatalog.getCard("card_cithria")),
+                        CardCatalog.getItem("item_flashbomb_satchel")
+                    ),
+                    CardCatalog.getItem("item_special_delivery")
+                ),
+                CardCatalog.getItem("item_crystal_carrier")
+            ),
+            CardCatalog.getItem("item_excavated_explosives")
+        )
+        val cheapSpell = CombatEngine.createHandInstance(CardCatalog.getCard("card_ignition"))
+        state = state.copy(
+            playerBoard = emptyList(),
+            enemyBoard = listOf(enemyDefender),
+            enemyTopDeckFlashbombs = emptyList(),
+            enemyDeckTrapsCount = 0,
+            playerHand = listOf(satchelUnit, cheapSpell),
+            playerMana = 5,
+            playerMaxMana = 5,
+            playerHasAttackToken = true,
+            phase = CombatPhase.MAIN_ACTION_PHASE,
+            priorityHolder = PriorityHolder.PLAYER
+        )
+        state = CombatEngine.playCardFromHand(state, satchelUnit.instanceId)
+        assertEquals(4, state.enemyTopDeckFlashbombs.sum())
+        // Playing a card afterwards triggers Thuốc Nổ Khai Quật (+1|+1 this round) on board unit
+        state = state.copy(priorityHolder = PriorityHolder.PLAYER)
+        state = CombatEngine.playCardFromHand(state, cheapSpell.instanceId)
+        val unitAfterSpell = state.playerBoard.first { it.template.id == "card_cithria" }
+        assertEquals(3, unitAfterSpell.power)
+        assertEquals(3, unitAfterSpell.health)
+
+        // Round start grants +1 mana while Người Mang Pha Lê is on board
+        state = CombatEngine.applyRoundStartHooks(state.copy(playerMana = 5), isGameStart = false)
+        assertEquals(6, state.playerMana)
+
+        // Draw 8 enemy cards -> all 4 flashbombs detonate against enemy unit
+        repeat(8) {
+            state = CombatEngine.drawEnemyCard(state)
+        }
+        assertTrue(state.enemyTopDeckFlashbombs.isEmpty())
+        assertEquals(2, state.enemyBoard.first().health) // 6 - 4 = 2
+
+        // 6. Lưỡi Kiếm Tốc Chiến (instant free attack) + Chuyển Phát Đặc Biệt (5 puffcaps on attack)
+        val quickBladeUnit = CombatEngine.attachItemToHandCard(
+            CombatEngine.attachItemToHandCard(
+                CombatEngine.createHandInstance(CardCatalog.getCard("card_cithria")),
+                CardCatalog.getItem("item_quickstrike_blade")
+            ),
+            CardCatalog.getItem("item_special_delivery")
+        )
+        state = state.copy(
+            playerBoard = emptyList(),
+            playerHand = listOf(quickBladeUnit),
+            playerMana = 5,
+            enemyDeckTrapsCount = 0,
+            phase = CombatPhase.MAIN_ACTION_PHASE,
+            priorityHolder = PriorityHolder.PLAYER
+        )
+        state = CombatEngine.playCardFromHand(state, quickBladeUnit.instanceId)
+        assertEquals(CombatPhase.COMBAT_DECLARE_BLOCK_PHASE, state.phase)
+        assertTrue(state.isFreeAttack)
+        assertEquals(1, state.attackingUnitIds.size)
+        assertEquals(5, state.enemyDeckTrapsCount)
+
+        // 7. Vô Cực Kiếm (50% double +2|+0 -> either 4 or 6 total power on Cithria)
+        val ieUnit = CombatEngine.attachItemToHandCard(
+            CombatEngine.createHandInstance(CardCatalog.getCard("card_cithria")),
+            CardCatalog.getItem("item_infinity_edge")
+        )
+        state = state.copy(
+            playerBoard = emptyList(),
+            playerHand = listOf(ieUnit),
+            attackingUnitIds = emptyList(),
+            isFreeAttack = false,
+            playerMana = 5,
+            phase = CombatPhase.MAIN_ACTION_PHASE,
+            priorityHolder = PriorityHolder.PLAYER
+        )
+        state = CombatEngine.playCardFromHand(state, ieUnit.instanceId)
+        val summonedIe = state.playerBoard.first()
+        assertTrue(summonedIe.keywords.contains(Keyword.OVERWHELM))
+        assertTrue(summonedIe.power == 4 || summonedIe.power == 6)
+    }
+
+    @Test
+    fun `epic map items combat mechanics execute accurately`() {
+        val adv = AdventureCatalog.adventures.first()
+        val node = adv.mapNodes.first()
+        val baseRun = RunState(
+            runId = "run_epic_items",
+            adventureId = adv.id,
+            championId = "champ_garen",
+            currentNodeId = node.id,
+            completedNodeIds = emptyList(),
+            currentNexusHp = 25,
+            maxNexusHp = 30,
+            gold = 100,
+            rerollsRemaining = 2,
+            revivesRemaining = 1,
+            runDeck = listOf(DeckCardEntry("card_cithria", 2))
+        )
+        var state = CombatEngine.createEncounter(
+            baseRun,
+            ChampionLoadout(championId = "champ_garen", starLevel = 1),
+            adv,
+            node,
+            rngSeed = 123L
+        ).copy(
+            playerMana = 10,
+            playerMaxMana = 10,
+            playerSpellMana = 3,
+            playerBoard = emptyList(),
+            enemyBoard = emptyList(),
+            playerHand = emptyList(),
+            phase = CombatPhase.MAIN_ACTION_PHASE,
+            priorityHolder = PriorityHolder.PLAYER
+        )
+
+        // 1. Pha Lê Tụ Điểm (+1|+1 per spell), Tam Luyện Kiếm (+3|+3, Overwhelm, Quick Attack, Challenger), Trọng Quyền (Double Attack), Giày Ninja (Elusive), Rìu Titan (+3|+3)
+        val stackedCarrier = CombatEngine.attachItemToHandCard(
+            CombatEngine.attachItemToHandCard(
+                CombatEngine.attachItemToHandCard(
+                    CombatEngine.attachItemToHandCard(
+                        CombatEngine.attachItemToHandCard(
+                            CombatEngine.createHandInstance(CardCatalog.getCard("card_cithria")),
+                            CardCatalog.getItem("item_epic_focusing_crystal")
+                        ),
+                        CardCatalog.getItem("item_epic_trinity_force")
+                    ),
+                    CardCatalog.getItem("item_epic_heavy_hands")
+                ),
+                CardCatalog.getItem("item_epic_ninja_tabi")
+            ),
+            CardCatalog.getItem("item_epic_titans_axe")
+        )
+        val spell1 = CombatEngine.createHandInstance(CardCatalog.getCard("card_ignition"))
+        state = state.copy(playerHand = listOf(stackedCarrier, spell1))
+        state = CombatEngine.playCardFromHand(state, stackedCarrier.instanceId)
+        val carrierUnit = state.playerBoard.first()
+        assertEquals(8, carrierUnit.power) // 2 + 3 + 3
+        assertEquals(8, carrierUnit.health)
+        assertTrue(
+            carrierUnit.keywords.containsAll(
+                setOf(Keyword.OVERWHELM, Keyword.QUICK_ATTACK, Keyword.CHALLENGER, Keyword.DOUBLE_ATTACK, Keyword.ELUSIVE)
+            )
+        )
+        state = state.copy(priorityHolder = PriorityHolder.PLAYER)
+        state = CombatEngine.playCardFromHand(state, spell1.instanceId)
+        val carrierAfterSpell = state.playerBoard.first { it.instanceId == carrierUnit.instanceId }
+        assertEquals(9, carrierAfterSpell.power)
+        assertEquals(9, carrierAfterSpell.health)
+
+        // 2. Bầy Poro (cost -> 1, base stats -> 1|1, PORO tribe) + Xẻng Vàng synergy + Black Cleaver (doubles current stats) + Mana Deposit (refills mana)
+        val poroAlly = CombatEngine.createHandInstance(CardCatalog.getCard("card_lonely_poro"))
+        val convertedGaren = CombatEngine.attachItemToHandCard(
+            CombatEngine.attachItemToHandCard(
+                CombatEngine.attachItemToHandCard(
+                    CombatEngine.createHandInstance(CardCatalog.getCard("card_garen")),
+                    CardCatalog.getItem("item_epic_poro_fluft")
+                ),
+                CardCatalog.getItem("item_epic_black_cleaver")
+            ),
+            CardCatalog.getItem("item_epic_mana_deposit")
+        )
+        assertEquals(1, convertedGaren.effectiveCost)
+        state = state.copy(
+            playerBoard = emptyList(),
+            playerHand = listOf(poroAlly, convertedGaren),
+            playerMana = 4,
+            playerMaxMana = 4,
+            priorityHolder = PriorityHolder.PLAYER
+        )
+        state = CombatEngine.playCardFromHand(state, poroAlly.instanceId) // 1 mana -> mana becomes 3
+        state = state.copy(priorityHolder = PriorityHolder.PLAYER)
+        state = CombatEngine.playCardFromHand(state, convertedGaren.instanceId) // spends 1 mana -> 2, Mana Deposit refills 1 -> 3!
+        assertEquals(3, state.playerMana)
+        val poroGaren = state.playerBoard.first { it.template.id == "card_garen" }
+        assertEquals(2, poroGaren.power) // 1|1 base doubled by Black Cleaver -> 2|2
+        assertEquals(2, poroGaren.health)
+
+        // 3. True Reflection (On Play full non-ephemeral copy) & Găng Tay Băng Giá (On Summon Capture Strongest Enemy) & Dấu Ấn Kẻ Trừng Phạt (+2|+2 + mutual strike)
+        val strongEnemy = UnitOnBoard(
+            instanceId = "e_strong",
+            template = CardCatalog.getCard("card_badgerbear"),
+            ownerIsPlayer = false,
+            power = 5,
+            health = 6,
+            maxHealth = 6,
+            keywords = emptySet()
+        )
+        val weakEnemy = UnitOnBoard(
+            instanceId = "e_weak",
+            template = CardCatalog.getCard("card_spiderling"),
+            ownerIsPlayer = false,
+            power = 1,
+            health = 2,
+            maxHealth = 2,
+            keywords = emptySet()
+        )
+        val reflectionAndIceborn = CombatEngine.attachItemToHandCard(
+            CombatEngine.attachItemToHandCard(
+                CombatEngine.createHandInstance(CardCatalog.getCard("card_cithria")),
+                CardCatalog.getItem("item_epic_true_reflection")
+            ),
+            CardCatalog.getItem("item_epic_iceborn_gauntlet")
+        )
+        state = state.copy(
+            playerBoard = emptyList(),
+            enemyBoard = listOf(weakEnemy, strongEnemy),
+            playerHand = listOf(reflectionAndIceborn),
+            playerMana = 10,
+            playerMaxMana = 10,
+            priorityHolder = PriorityHolder.PLAYER
+        )
+        state = CombatEngine.playCardFromHand(state, reflectionAndIceborn.instanceId)
+        assertEquals(2, state.playerBoard.size)
+        assertTrue(state.playerBoard.none { it.keywords.contains(Keyword.EPHEMERAL) })
+        // Original captured 5|6 Badgerbear, exact copy captured remaining 1|2 Spiderling -> enemy board empty
+        assertTrue(state.enemyBoard.isEmpty())
+        assertEquals(1, state.playerBoard[0].capturedUnits.size)
+        assertEquals(1, state.playerBoard[1].capturedUnits.size)
+
+        // Killing captor releases captured enemy back to enemy board
+        state = CombatEngine.removeUnit(state, state.playerBoard[0].instanceId, isEnemy = false, logs = mutableListOf())
+        assertEquals(1, state.enemyBoard.size)
+        assertEquals("e_strong", state.enemyBoard.first().instanceId)
+
+        // Dấu Ấn Kẻ Trừng Phạt (+2|+2 and mutual strike against strongest enemy)
+        val reckonerUnit = CombatEngine.attachItemToHandCard(
+            CombatEngine.createHandInstance(CardCatalog.getCard("card_cithria")), // 2|2 + 2|2 = 4|4
+            CardCatalog.getItem("item_epic_reckoners_mark")
+        )
+        val enemyDuelist = UnitOnBoard(
+            instanceId = "e_duel",
+            template = CardCatalog.getCard("card_badgerbear"),
+            ownerIsPlayer = false,
+            power = 3,
+            health = 4,
+            maxHealth = 4,
+            keywords = emptySet()
+        )
+        state = state.copy(
+            playerBoard = emptyList(),
+            enemyBoard = listOf(enemyDuelist),
+            playerHand = listOf(reckonerUnit),
+            playerMana = 10,
+            priorityHolder = PriorityHolder.PLAYER
+        )
+        state = CombatEngine.playCardFromHand(state, reckonerUnit.instanceId)
+        assertTrue(state.enemyBoard.isEmpty()) // 4 strike dmg killed 4-HP enemy
+        assertEquals(2, state.playerBoard.first().health) // 4 HP - (3 enemy strike dmg - 1 Tough) = 2 HP
+
+        // 4. Zhonya's Blessing (cannotTakeDamageOrDie) & Rally Banner (Last Breath Rally) & Hunter's Machete (Scout)
+        val zhonyaUzgar = CombatEngine.attachItemToHandCard(
+            CombatEngine.attachItemToHandCard(
+                CombatEngine.createHandInstance(CardCatalog.getCard("card_uzgar")),
+                CardCatalog.getItem("item_epic_zhonyas_blessing")
+            ),
+            CardCatalog.getItem("item_common_consuming_wrath") // grants Ephemeral to verify Zhonya survives Ephemeral death too
+        )
+        val scoutRallyUnit = CombatEngine.attachItemToHandCard(
+            CombatEngine.attachItemToHandCard(
+                CombatEngine.createHandInstance(CardCatalog.getCard("card_cithria")),
+                CardCatalog.getItem("item_epic_hunters_machete")
+            ),
+            CardCatalog.getItem("item_epic_rally_banner")
+        )
+        state = state.copy(
+            playerBoard = emptyList(),
+            enemyBoard = emptyList(),
+            playerHand = listOf(zhonyaUzgar, scoutRallyUnit),
+            playerMana = 10,
+            playerHasAttackToken = true,
+            scoutUsedThisRound = false,
+            phase = CombatPhase.MAIN_ACTION_PHASE,
+            priorityHolder = PriorityHolder.PLAYER
+        )
+        state = CombatEngine.playCardFromHand(state, zhonyaUzgar.instanceId)
+        state = state.copy(priorityHolder = PriorityHolder.PLAYER)
+        state = CombatEngine.playCardFromHand(state, scoutRallyUnit.instanceId)
+        val uzgarBoard = state.playerBoard.first { it.template.id == "card_uzgar" }
+        val scoutBoard = state.playerBoard.first { it.template.id == "card_cithria" }
+
+        // Zhonya's Uzgar takes 0 damage and survives kill attempts
+        state = CombatEngine.damageUnit(state, uzgarBoard.instanceId, isEnemy = false, damage = 20, logs = mutableListOf())
+        assertEquals(8, state.playerBoard.first { it.instanceId == uzgarBoard.instanceId }.health)
+        state = CombatEngine.removeUnit(state, uzgarBoard.instanceId, isEnemy = false, logs = mutableListOf())
+        assertTrue(state.playerBoard.any { it.instanceId == uzgarBoard.instanceId })
+
+        // Scout attack refunds attack token (1st time) and defense never triggers Scout rally
+        state = state.copy(priorityHolder = PriorityHolder.PLAYER)
+        state = CombatEngine.enterAttackDeclaration(state)
+        state = CombatEngine.toggleUnitAttack(state, scoutBoard.instanceId)
+        state = CombatEngine.commitPlayerAttack(state)
+        assertFalse(state.playerHasAttackToken)
+        assertTrue(state.scoutUsedThisRound)
+        state = CombatEngine.finishPlayerAttackCombat(state)
+        assertTrue(state.playerHasAttackToken)
+
+        // Enemy attack where player blocks with Scout does NOT grant attack token
+        state = CombatEngine.finishEnemyAttackCombat(
+            state.copy(
+                playerHasAttackToken = false,
+                scoutUsedThisRound = false,
+                blockPairings = mapOf("e_dummy" to scoutBoard.instanceId)
+            )
+        )
+        assertFalse(state.playerHasAttackToken)
+        assertFalse(state.scoutUsedThisRound)
+
+        // Rally Banner Last Breath grants attack token when unit dies after spending token
+        state = state.copy(playerHasAttackToken = false)
+        state = CombatEngine.removeUnit(state, scoutBoard.instanceId, isEnemy = false, logs = mutableListOf())
+        assertTrue(state.playerHasAttackToken)
+
+        // Zhonya's Blessing minBaseCost >= 8 deck compatibility enforcement
+        val repo = GameRepository(FakeGameDao(), testDispatcher)
+        val vm = GameViewModel(repo)
+        val zhonyaItem = CardCatalog.getItem("item_epic_zhonyas_blessing")
+        assertFalse(vm.isItemCompatibleWithCard(zhonyaItem, CardCatalog.getCard("card_cithria")))
+        assertTrue(vm.isItemCompatibleWithCard(zhonyaItem, CardCatalog.getCard("card_uzgar")))
+    }
+
+    @Test
+    fun `custom sandbox map allows free item attachment 10 starting mana guaranteed item hand and infinite node replay`() = runTest {
+        val repo = GameRepository(FakeGameDao(), testDispatcher)
+        repo.ensureSeeded()
+        val vm = GameViewModel(repo)
+        advanceUntilIdle()
+
+        val sandboxAdv = AdventureCatalog.getAdventure("adv_custom_item_sandbox")
+        assertTrue(sandboxAdv.isSandbox)
+
+        vm.startAdventure("adv_custom_item_sandbox")
+        advanceUntilIdle()
+
+        val startRun = vm.uiState.value.activeRun!!
+        assertEquals(9999, startRun.gold)
+        assertEquals(99, startRun.rerollsRemaining)
+        assertEquals(99, startRun.revivesRemaining)
+        assertEquals(AppScreen.AdventureMap, vm.uiState.value.screen)
+
+        // All non-START nodes are unlocked immediately
+        assertFalse(vm.isNodeAvailable(startRun, sandboxAdv.mapNodes.first { it.id == "sb_start" }))
+        assertTrue(vm.isNodeAvailable(startRun, sandboxAdv.mapNodes.first { it.id == "sb_workshop" }))
+        assertTrue(vm.isNodeAvailable(startRun, sandboxAdv.mapNodes.first { it.id == "sb_dummy_boss" }))
+
+        // Selecting workshop opens SandboxItemLab
+        vm.selectMapNode("sb_workshop")
+        assertEquals(AppScreen.SandboxItemLab, vm.uiState.value.screen)
+
+        // Add Uzgar (cost 8) and attach Zhonya's Blessing + Black Cleaver
+        vm.sandboxAddCardToDeck("card_uzgar", copies = 2)
+        vm.sandboxAttachItemToCard("card_uzgar", "item_epic_zhonyas_blessing")
+        vm.sandboxAttachItemToCard("card_uzgar", "item_epic_black_cleaver")
+        // Incompatible check: Zhonya cannot attach to 1-cost card
+        vm.sandboxAddCardToDeck("card_cithria", copies = 1)
+        vm.sandboxAttachItemToCard("card_cithria", "item_epic_zhonyas_blessing")
+
+        val editedRun = vm.uiState.value.activeRun!!
+        val uzgarEntry = editedRun.runDeck.first { it.cardId == "card_uzgar" }
+        assertEquals(listOf("item_epic_zhonyas_blessing", "item_epic_black_cleaver"), uzgarEntry.attachedItemIds)
+        assertTrue(editedRun.runDeck.first { it.cardId == "card_cithria" }.attachedItemIds.isEmpty())
+
+        // Remove single item index and re-attach
+        vm.sandboxRemoveItemAtIndex("card_uzgar", 1)
+        assertEquals(
+            listOf("item_epic_zhonyas_blessing"),
+            vm.uiState.value.activeRun!!.runDeck.first { it.cardId == "card_uzgar" }.attachedItemIds
+        )
+
+        // Launch test combat directly -> 10 Mana, 3 Spell Mana, Uzgar with Zhonya guaranteed in opening hand
+        vm.sandboxLaunchTestCombat("sb_dummy_basic")
+        val combat = vm.uiState.value.combatState!!
+        assertEquals(AppScreen.Combat, vm.uiState.value.screen)
+        assertEquals(10, combat.playerMana)
+        assertEquals(10, combat.playerMaxMana)
+        assertEquals(3, combat.playerSpellMana)
+        assertTrue(
+            combat.playerHand.any {
+                it.template.id == "card_uzgar" &&
+                    it.attachedItems.any { item -> item.id == "item_epic_zhonyas_blessing" }
+            }
+        )
+
+        // Winning sandbox combat full-heals Nexus and returns straight to AdventureMap with nodes still replayable
+        val wonCombat = combat.copy(
+            playerNexusHp = 12,
+            enemyNexusHp = 0,
+            phase = CombatPhase.GAME_OVER,
+            playerWon = true
+        )
+        vm._uiState.value = vm._uiState.value.copy(combatState = wonCombat)
+        vm.finishCombatVictory()
+
+        val afterWinState = vm.uiState.value
+        assertEquals(AppScreen.AdventureMap, afterWinState.screen)
+        assertEquals(afterWinState.activeRun!!.maxNexusHp, afterWinState.activeRun!!.currentNexusHp)
+        assertTrue(vm.isNodeAvailable(afterWinState.activeRun!!, sandboxAdv.mapNodes.first { it.id == "sb_dummy_basic" }))
     }
 
     private fun GameViewModel.applyRunAndSelectForTest(run: RunState, nodeId: String) {
